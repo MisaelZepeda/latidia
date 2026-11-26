@@ -2169,8 +2169,9 @@
         <div class="grid stats">
           <div class="card stat">${statIc('heart', 'var(--sys)')}<div><div class="label">Promedio PA</div><div class="value num">${bp.length ? `${avg(bp.map(v => v.sys))}/${avg(bp.map(v => v.dia))}` : '—'} <small>mmHg</small></div>${avgCat ? catChip(avgCat) : ''}</div></div>
           <div class="card stat">${statIc('pulse', 'var(--pulse)')}<div><div class="label">Pulso promedio</div><div class="value num">${pul.length ? avg(pul.map(v => v.pulse)) : '—'} <small>lpm</small></div><div class="small muted">Rango ${mm(pul, 'pulse')}</div></div></div>
-          <div class="card stat">${statIc('trend', 'var(--sys)')}<div><div class="label">Sistólica mín–máx</div><div class="value num">${mm(bp, 'sys')}</div></div></div>
-          <div class="card stat">${statIc('trend', 'var(--dia)')}<div><div class="label">Diastólica mín–máx</div><div class="value num">${mm(bp, 'dia')}</div></div></div>
+          ${(() => { const by = bp.slice().sort((a, b) => a.sys - b.sys || a.dia - b.dia), lo = by[0], hi = by[by.length - 1];
+            const t = (ic, color, label, v) => `<div class="card stat">${statIc(ic, color)}<div><div class="label">${label}</div><div class="value num">${v ? `${v.sys}/${v.dia}` : '—'} <small>mmHg</small></div>${v ? `<div class="small muted">${fmtDate(v.date, { day: 'numeric', month: 'short' })} ${v.time}</div>` : ''}</div></div>`;
+            return t('trend', 'var(--dia)', 'Presión más baja', lo) + t('trend', 'var(--sys)', 'Presión más alta', hi); })()}
           <div class="card stat">${statIc('list', 'var(--primary)')}<div><div class="label">Tomas registradas</div><div class="value num">${list.length}</div><div class="small muted">${new Set(list.map(v => v.date)).size} días con registro</div></div></div>
           ${ad ? `<div class="card stat">${statIc('pill', 'var(--primary)')}<div><div class="label">Adherencia</div><div class="value num">${ad.pct == null ? '—' : ad.pct + '%'}</div><div class="small muted">${ad.taken}/${ad.scheduled} dosis</div></div></div>` : ''}
         </div>
@@ -2189,10 +2190,10 @@
           ${ad.per.map(p => `<tr><td>${esc(p.med.name)}</td><td>${esc(doseLabel(p.med))}</td><td>${esc(schedLabel(p.med))}</td><td class="num">${p.taken}/${p.scheduled}</td><td class="num">${Math.round(p.taken * 100 / p.scheduled)}%</td></tr>`).join('')}
           </tbody></table></div></div>` : ''}
         <div class="card"><div class="card-head"><h3>${icon('list')} Detalle de tomas</h3></div>
-          <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Hora</th><th>Sist.</th><th>Diast.</th><th>Pulso</th><th>Clasificación</th><th>Otros</th><th>Notas</th></tr></thead><tbody>
+          <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Hora</th><th>Presión</th><th>Pulso</th><th>Clasificación</th><th>Otros</th><th>Notas</th></tr></thead><tbody>
           ${list.map(v => { const c = bpCategory(v.sys, v.dia); return `<tr>
             <td>${fmtDate(v.date, { weekday: 'short', day: '2-digit', month: 'short', year: '2-digit' })}</td><td class="num">${v.time}</td>
-            <td class="num" style="color:var(--sys);font-weight:600">${v.sys ?? '—'}</td><td class="num" style="color:var(--dia);font-weight:600">${v.dia ?? '—'}</td>
+            <td class="num" style="font-weight:700;${c ? 'color:' + c.color : ''}">${v.sys && v.dia ? `${v.sys}/${v.dia}` : '—'}</td>
             <td class="num">${v.pulse ?? '—'}</td><td>${c ? `<span style="color:${c.color};font-weight:600">● ${c.label}</span>` : '—'}</td>
             <td class="small">${vitalOther(v, true)}</td>
             <td class="wrap small">${esc(v.notes)}</td></tr>`; }).join('')}
@@ -2244,6 +2245,12 @@
       avgCat: bp.length ? bpCategory(avg(bp.map(v => v.sys)), avg(bp.map(v => v.dia))) : null,
       avgPulse: pul.length ? avg(pul.map(v => v.pulse)) : null, pulseRange: mm(pul, 'pulse'),
       sysRange: mm(bp, 'sys'), diaRange: mm(bp, 'dia'), cats,
+      ...(() => {
+        if (!bp.length) return {};
+        const by = bp.slice().sort((a, b) => a.sys - b.sys || a.dia - b.dia), lo = by[0], hi = by[by.length - 1];
+        const when = v => fmtDate(v.date, { day: 'numeric', month: 'short' }) + ' ' + v.time;
+        return { minBP: `${lo.sys}/${lo.dia}`, maxBP: `${hi.sys}/${hi.dia}`, minBPDate: when(lo), maxBPDate: when(hi) };
+      })(),
       catDefs: [['normal', 'Normal'], ['elev', 'Elevada'], ['h1', 'Hipertensión grado 1'], ['h2', 'Hipertensión grado 2'], ['crisis', 'Crisis hipertensiva'], ['low', 'Presión baja']].map(([id, label]) => ({ id, label })),
       periods: periods.map(p => Object.assign({}, p, { label: p.label.replace('–', '-') })),
       adherence: ad && ad.scheduled ? ad : null,

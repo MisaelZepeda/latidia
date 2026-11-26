@@ -131,8 +131,8 @@
       { k: 'Promedio de presión', v: R.avgBP ? `${R.avgBP} mmHg` : '-', sub: R.avgCat ? R.avgCat.label : '', subColor: R.avgCat ? CAT_RGB[R.avgCat.id] : null },
       { k: 'Pulso promedio', v: R.avgPulse ? `${R.avgPulse} lpm` : '-', sub: R.pulseRange ? `Rango ${R.pulseRange}` : '' },
       { k: 'Total de tomas', v: String(R.total), sub: `${R.days} días con registro` },
-      { k: 'Sistólica mín - máx', v: R.sysRange || '-', sub: 'mmHg' },
-      { k: 'Diastólica mín - máx', v: R.diaRange || '-', sub: 'mmHg' },
+      { k: 'Presión más baja', v: R.minBP ? `${R.minBP} mmHg` : '-', sub: R.minBPDate || '' },
+      { k: 'Presión más alta', v: R.maxBP ? `${R.maxBP} mmHg` : '-', sub: R.maxBPDate || '' },
       R.adherence ? { k: 'Adherencia a medicamentos', v: R.adherence.pct == null ? '-' : R.adherence.pct + '%', sub: `${R.adherence.taken} de ${R.adherence.scheduled} dosis` }
         : { k: 'Tomas en rango normal', v: R.bpCount ? Math.round((R.cats.normal || 0) * 100 / R.bpCount) + '%' : '-', sub: `${R.cats.normal || 0} de ${R.bpCount}` }
     ];
@@ -242,20 +242,19 @@
     section('Detalle de tomas');
     autoTable({
       startY: y, margin: { left: M, right: M, top: M + 4, bottom: 22 },
-      head: [['Fecha', 'Hora', 'Sist.', 'Diast.', 'Pulso', 'Clasificación', 'Otros', 'Notas']],
-      body: R.list.map(v => [L(v.dateLabel), v.time, v.sys ?? '-', v.dia ?? '-', v.pulse ?? '-', L(v.cat ? v.cat.label : '-'), L(v.other), L(v.notes)]),
+      head: [['Fecha', 'Hora', 'Presión (mmHg)', 'Pulso', 'Clasificación', 'Otros', 'Notas']],
+      body: R.list.map(v => [L(v.dateLabel), v.time, v.sys && v.dia ? `${v.sys}/${v.dia}` : '-', v.pulse ?? '-', L(v.cat ? v.cat.label : '-'), L(v.other), L(v.notes)]),
       theme: 'striped',
       styles: Object.assign({ font: 'helvetica', fontSize: 8, cellPadding: 1.7, textColor: C.text, overflow: 'linebreak', valign: 'middle' }, T.body),
       headStyles: T.head,
       alternateRowStyles: T.zebra,
       columnStyles: {
         0: { cellWidth: 25 }, 1: { cellWidth: 12, halign: 'center' },
-        2: { cellWidth: 12, halign: 'center', fontStyle: 'bold', textColor: C.sys },
-        3: { cellWidth: 13, halign: 'center', fontStyle: 'bold', textColor: C.dia },
-        4: { cellWidth: 12, halign: 'center' }, 5: { cellWidth: 32 }, 6: { cellWidth: 30 }
+        2: { cellWidth: 25, halign: 'center', fontStyle: 'bold' },
+        3: { cellWidth: 12, halign: 'center' }, 4: { cellWidth: 32 }, 5: { cellWidth: 30 }
       },
       didParseCell: d => {
-        if (d.section === 'body' && d.column.index === 5) {
+        if (d.section === 'body' && (d.column.index === 4 || d.column.index === 2)) {
           const v = R.list[d.row.index];
           if (v.cat) { d.cell.styles.textColor = CAT_RGB[v.cat.id]; d.cell.styles.fontStyle = 'bold'; }
         }
