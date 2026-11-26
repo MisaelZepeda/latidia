@@ -1,0 +1,108 @@
+/* ============ Estilo neumórfico (Ajustes → Apariencia → Estilo) ============
+   Superficies del mismo color que el fondo; el relieve se logra con dos sombras (clara arriba-izquierda,
+   oscura abajo-derecha). Hundido (inset) = campos, pistas y estados activos. */
+:root[data-style="neu"] {
+  --bg: #e6ebf2; --surface: #e6ebf2; --surface-2: #e6ebf2; --border: rgba(163, 177, 198, .35);
+  --muted: #4f5b6d; --primary-soft: #dce6f5;
+  --neu-dark: #bec8d6; --neu-light: #ffffff;
+  --neu-out: 7px 7px 16px var(--neu-dark), -7px -7px 16px var(--neu-light);
+  --neu-out-sm: 4px 4px 9px var(--neu-dark), -4px -4px 9px var(--neu-light);
+  --neu-in: inset 4px 4px 9px var(--neu-dark), inset -4px -4px 9px var(--neu-light);
+  --neu-in-sm: inset 2px 2px 5px var(--neu-dark), inset -2px -2px 5px var(--neu-light);
+  --shadow: var(--neu-out); --radius: 22px;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-style="neu"]:not([data-theme="light"]) {
+    --bg: #222a36; --surface: #222a36; --surface-2: #222a36; --border: rgba(0, 0, 0, .25);
+    --muted: #a3afc2; --primary-soft: #253656; --neu-dark: #161b23; --neu-light: #2e3949;
+  }
+}
+:root[data-style="neu"][data-theme="dark"] {
+  --bg: #222a36; --surface: #222a36; --surface-2: #222a36; --border: rgba(0, 0, 0, .25);
+  --muted: #a3afc2; --primary-soft: #253656; --neu-dark: #161b23; --neu-light: #2e3949;
+}
+
+/* Superficies en relieve */
+[data-style="neu"] .card, [data-style="neu"] .banner, [data-style="neu"] .quick-item, [data-style="neu"] .pop,
+[data-style="neu"] .lib-sug, [data-style="neu"] .lib-list, [data-style="neu"] .lay-list {
+  border: 0; box-shadow: var(--neu-out); background: var(--bg);
+}
+[data-style="neu"] .card { padding: 20px; }
+[data-style="neu"] .banner { box-shadow: var(--neu-out-sm); }
+[data-style="neu"] .banner.warn { background: color-mix(in srgb, var(--warn) 10%, var(--bg)); }
+[data-style="neu"] .hero { box-shadow: var(--neu-out); background: linear-gradient(135deg, var(--primary), var(--primary-2)); }
+[data-style="neu"] .now-card { box-shadow: var(--neu-out), inset 0 0 0 2px color-mix(in srgb, var(--primary) 25%, transparent); }
+[data-style="neu"] .topbar, [data-style="neu"] .sidebar, [data-style="neu"] .bottom-nav { background: var(--bg); border-color: transparent; }
+[data-style="neu"] .topbar.scrolled { box-shadow: 0 6px 14px -8px var(--neu-dark); border-color: transparent; }
+[data-style="neu"] .bottom-nav { box-shadow: 0 -6px 14px -6px var(--neu-dark); }
+
+/* Íconos y pastillas en relieve */
+[data-style="neu"] .item-ic, [data-style="neu"] .stat-ic, [data-style="neu"] .quick-ic, [data-style="neu"] .flame,
+[data-style="neu"] .brand-logo, [data-style="neu"] .pill-big, [data-style="neu"] .ob-hero { box-shadow: var(--neu-out-sm); }
+[data-style="neu"] .med-ic { background: var(--bg); }
+
+/* Botones */
+[data-style="neu"] .btn { border: 0; box-shadow: var(--neu-out-sm); transition: box-shadow .15s, transform .05s; }
+[data-style="neu"] .btn:active, [data-style="neu"] .btn.active { box-shadow: var(--neu-in-sm); transform: none; }
+[data-style="neu"] .btn.ghost, [data-style="neu"] .btn.outline { background: var(--bg); color: var(--text); }
+[data-style="neu"] .btn.ghost:active, [data-style="neu"] .btn.outline:active { box-shadow: var(--neu-in-sm); }
+[data-style="neu"] .icon-btn:active, [data-style="neu"] .fold-btn:active { box-shadow: var(--neu-in-sm); }
+@media (hover: hover) {
+  [data-style="neu"] .icon-btn:hover { background: transparent; box-shadow: var(--neu-out-sm); }
+  [data-style="neu"] .btn:hover { filter: none; }
+}
+[data-style="neu"] .fab { background: var(--primary); box-shadow: 6px 6px 14px var(--neu-dark), -6px -6px 14px var(--neu-light); }
+[data-style="neu"] .fab:active { box-shadow: var(--neu-in); }
+[data-style="neu"] .chip-btn { border: 0; background: var(--bg); box-shadow: var(--neu-out-sm); }
+[data-style="neu"] .chip-btn.active { box-shadow: var(--neu-in-sm); }
+[data-style="neu"] .quick-item:active { box-shadow: var(--neu-in); transform: none; }
+
+/* Segmentos y pestañas: pista hundida, opción activa en relieve */
+[data-style="neu"] .seg { background: var(--bg); box-shadow: var(--neu-in-sm); padding: 4px; }
+[data-style="neu"] .seg button.active { background: var(--bg); box-shadow: var(--neu-out-sm); color: var(--primary); }
+
+/* Formularios: campos hundidos */
+[data-style="neu"] input:not([type="checkbox"]):not([type="radio"]), [data-style="neu"] select, [data-style="neu"] textarea {
+  background: var(--bg); border: 0; box-shadow: var(--neu-in-sm);
+}
+[data-style="neu"] input:focus, [data-style="neu"] select:focus, [data-style="neu"] textarea:focus { box-shadow: var(--neu-in-sm), 0 0 0 2px var(--primary); outline: 0; }
+[data-style="neu"] .modal-body input:invalid:not(:placeholder-shown) { box-shadow: var(--neu-in-sm), 0 0 0 2px var(--danger); }
+[data-style="neu"] .switch span { background: var(--bg); box-shadow: var(--neu-in-sm); }
+[data-style="neu"] .switch span::before { box-shadow: 2px 2px 5px var(--neu-dark), -1px -1px 3px var(--neu-light); }
+[data-style="neu"] .switch input:checked + span { background: var(--primary); box-shadow: inset 2px 2px 5px rgba(0,0,0,.25); }
+[data-style="neu"] .tagpick span, [data-style="neu"] .shape-pick span, [data-style="neu"] .days span {
+  background: var(--bg); border-color: transparent; box-shadow: var(--neu-out-sm);
+}
+[data-style="neu"] .tagpick input:checked + span, [data-style="neu"] .shape-pick input:checked + span, [data-style="neu"] .days input:checked + span {
+  box-shadow: var(--neu-in-sm); border-color: transparent;
+}
+[data-style="neu"] .swatches span { box-shadow: var(--neu-out-sm); border-color: transparent; }
+
+/* Ventanas */
+[data-style="neu"] .modal { background: var(--bg); box-shadow: 0 -10px 40px rgba(0,0,0,.18); }
+[data-style="neu"] .modal-foot { border-top: 0; }
+[data-style="neu"] .form-section { border-top: 0; }
+
+/* Listas, progreso, dosis y calendario */
+[data-style="neu"] .item { border-bottom-color: var(--border); }
+[data-style="neu"] .progress, [data-style="neu"] .wbar-track { background: var(--bg); box-shadow: var(--neu-in-sm); }
+[data-style="neu"] .dose-btn { border: 0; background: var(--bg); box-shadow: var(--neu-out-sm); color: transparent; }
+[data-style="neu"] .dose-btn.taken { background: var(--ok); box-shadow: var(--neu-in-sm); color: #fff; }
+[data-style="neu"] .dose-btn.skipped { box-shadow: var(--neu-in-sm); color: var(--muted); }
+[data-style="neu"] .daypart, [data-style="neu"] .hdot span { background: var(--bg); box-shadow: var(--neu-in-sm); }
+[data-style="neu"] .cal-day { background: var(--bg); box-shadow: var(--neu-in-sm); }
+[data-style="neu"] .cal-day.has { box-shadow: var(--neu-out-sm); }
+[data-style="neu"] .chip { background: var(--bg); box-shadow: var(--neu-in-sm); }
+[data-style="neu"] .hero .chip { background: rgba(255,255,255,.2); box-shadow: none; }
+[data-style="neu"] .lib-group { background: var(--bg); }
+[data-style="neu"] .lib-item { border-top-color: var(--border); }
+[data-style="neu"] .skel { background: linear-gradient(90deg, var(--bg) 0, color-mix(in srgb, var(--neu-light) 60%, var(--bg)) 50%, var(--bg) 100%); background-size: 800px 100%; }
+
+/* Navegación */
+[data-style="neu"] .nav a.active { background: var(--bg); box-shadow: var(--neu-in-sm); }
+[data-style="neu"] .bottom-nav a.active .ic { background: var(--bg); box-shadow: var(--neu-in-sm); }
+
+/* Tablas del reporte en pantalla */
+[data-style="neu"] th, [data-style="neu"] td { border-bottom-color: var(--border); }
+
+@media print { [data-style="neu"] .card { box-shadow: none; border: 1px solid #ccc; } }

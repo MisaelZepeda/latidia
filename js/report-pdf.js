@@ -45,30 +45,60 @@
     doc.setProperties({ title: L(R.title), subject: 'Reporte de presión arterial', author: L(R.patient || 'Latidia'), creator: 'Latidia' });
 
     const color = (fn, c) => doc[fn](c[0], c[1], c[2]);
+    // Estilo neumórfico: fondo gris azulado en todas las páginas y cajas en relieve
+    const NEU = R.style === 'neu';
+    const BG = [230, 235, 242], DARK = [190, 200, 214];
+    const paintBg = () => { color('setFillColor', BG); doc.rect(0, 0, W, H, 'F'); };
+    if (NEU) { paintBg(); doc.internal.events.subscribe('addPage', paintBg); }
+    const alpha = a => { try { doc.setGState(new doc.GState({ opacity: a })); } catch (_) {} };
+    // Caja en relieve: sombra oscura abajo-derecha y clara arriba-izquierda, en capas para suavizar
+    const neuBox = (x, y0, w, h, r = 3, inset = false) => {
+      const layers = [[1.6, .10], [1.1, .16], [0.6, .24]];
+      for (const [d, a] of layers) {
+        alpha(a);
+        color('setFillColor', inset ? [255, 255, 255] : DARK); doc.roundedRect(x + d, y0 + d, w, h, r, r, 'F');
+        color('setFillColor', inset ? DARK : [255, 255, 255]); doc.roundedRect(x - d, y0 - d, w, h, r, r, 'F');
+      }
+      alpha(1);
+      color('setFillColor', BG); doc.roundedRect(x, y0, w, h, r, r, 'F');
+    };
+    const box = (x, y0, w, h) => { if (NEU) neuBox(x, y0, w, h, 3); else { color('setFillColor', C.box); doc.roundedRect(x, y0, w, h, 2, 2, 'F'); } };
+    // Tablas: en neumórfico sin líneas, encabezado claro y renglones alternos más luminosos
+    const T = NEU ? {
+      head: { fillColor: [214, 225, 242], textColor: C.primary, fontStyle: 'bold' },
+      zebra: { fillColor: [238, 242, 248] }, body: { fillColor: BG }, lines: { lineWidth: 0 }
+    } : { head: { fillColor: C.primary, textColor: 255, fontStyle: 'bold' }, zebra: { fillColor: C.zebra }, body: {}, lines: {} };
     const font = (size, style = 'normal', c = C.text) => { doc.setFont('helvetica', style); doc.setFontSize(size); color('setTextColor', c); };
     let y = 0;
     const ensure = need => { if (y + need > BOTTOM) { doc.addPage(); y = M + 4; } };
     const section = (title) => {
       ensure(14);
       font(11, 'bold', C.primary);
-      doc.text(L(title), M, y);
-      color('setDrawColor', C.primary); doc.setLineWidth(0.4);
-      doc.line(M, y + 1.8, M + CW, y + 1.8);
+      if (NEU) {
+        color('setFillColor', C.primary); doc.roundedRect(M, y - 3.4, 1.6, 4.4, 0.8, 0.8, 'F');
+        doc.text(L(title), M + 4, y);
+      } else {
+        doc.text(L(title), M, y);
+        color('setDrawColor', C.primary); doc.setLineWidth(0.4);
+        doc.line(M, y + 1.8, M + CW, y + 1.8);
+      }
       y += 7;
     };
 
     // ---------- Encabezado ----------
-    color('setFillColor', C.primary); doc.rect(0, 0, W, 30, 'F');
+    if (NEU) { neuBox(M - 4, 5, CW + 8, 22, 5); color('setFillColor', C.primary); doc.roundedRect(M, 7, 16, 16, 3.5, 3.5, 'F'); }
+    else color('setFillColor', C.primary), doc.rect(0, 0, W, 30, 'F');
     // logotipo: corazón con línea de pulso
-    doc.setFillColor(255, 255, 255); doc.roundedRect(M, 7, 16, 16, 3.5, 3.5, 'F');
-    color('setFillColor', C.primary);
+    if (!NEU) { doc.setFillColor(255, 255, 255); doc.roundedRect(M, 7, 16, 16, 3.5, 3.5, 'F'); }
+    NEU ? doc.setFillColor(255, 255, 255) : color('setFillColor', C.primary);
     doc.circle(M + 5.6, 13.2, 2.9, 'F'); doc.circle(M + 10.4, 13.2, 2.9, 'F');
     doc.triangle(M + 2.85, 14.3, M + 13.15, 14.3, M + 8, 19.8, 'F');
-    doc.setDrawColor(255, 255, 255); doc.setLineWidth(0.7);
+    NEU ? color('setDrawColor', C.primary) : doc.setDrawColor(255, 255, 255); doc.setLineWidth(0.7);
     doc.lines([[2, 0], [0.9, -1.6], [1.5, 3.2], [0.9, -1.6], [2.4, 0]], M + 3.5, 14.2);
-    font(17, 'bold', [255, 255, 255]); doc.text('Latidia', M + 20, 14.5);
-    font(9.5, 'normal', [219, 234, 254]); doc.text(L(R.title), M + 20, 20.5);
-    font(8, 'normal', [219, 234, 254]);
+    const hT = NEU ? C.primary : [255, 255, 255], hS = NEU ? C.muted : [219, 234, 254];
+    font(17, 'bold', hT); doc.text('Latidia', M + 20, 14.5);
+    font(9.5, 'normal', hS); doc.text(L(R.title), M + 20, 20.5);
+    font(8, 'normal', hS);
     doc.text(L('Generado: ' + R.generated), W - M, 14.5, { align: 'right' });
     doc.text(L('Periodo: ' + R.periodLabel), W - M, 20.5, { align: 'right' });
     y = 38;
@@ -85,7 +115,7 @@
     if (R.conditions) info.push(['Padecimientos', R.conditions]);
     if (R.allergies) info.push(['Alergias', R.allergies]);
     const rows = Math.ceil(info.length / 2), boxH = 6 + rows * 9;
-    color('setFillColor', C.box); doc.roundedRect(M, y, CW, boxH, 2, 2, 'F');
+    box(M, y, CW, boxH);
     info.forEach(([k, v], i) => {
       const cx = M + 5 + (i % 2) * (CW / 2), cy = y + 7 + Math.floor(i / 2) * 9;
       font(7, 'normal', C.muted); doc.text(L(k.toUpperCase()), cx, cy);
@@ -106,12 +136,15 @@
       R.adherence ? { k: 'Adherencia a medicamentos', v: R.adherence.pct == null ? '-' : R.adherence.pct + '%', sub: `${R.adherence.taken} de ${R.adherence.scheduled} dosis` }
         : { k: 'Tomas en rango normal', v: R.bpCount ? Math.round((R.cats.normal || 0) * 100 / R.bpCount) + '%' : '-', sub: `${R.cats.normal || 0} de ${R.bpCount}` }
     ];
-    const gap = 4, cw = (CW - 2 * gap) / 3, ch = 19;
+    const gap = NEU ? 5 : 4, cw = (CW - 2 * gap) / 3, ch = 19;
     cards.forEach((c, i) => {
       const cx = M + (i % 3) * (cw + gap), cy = y + Math.floor(i / 3) * (ch + gap);
-      color('setDrawColor', C.line); doc.setLineWidth(0.3); doc.setFillColor(255, 255, 255);
-      doc.roundedRect(cx, cy, cw, ch, 2, 2, 'FD');
-      color('setFillColor', C.primary); doc.rect(cx, cy + 3, 0.9, ch - 6, 'F');
+      if (NEU) neuBox(cx, cy, cw, ch, 3);
+      else {
+        color('setDrawColor', C.line); doc.setLineWidth(0.3); doc.setFillColor(255, 255, 255);
+        doc.roundedRect(cx, cy, cw, ch, 2, 2, 'FD');
+        color('setFillColor', C.primary); doc.rect(cx, cy + 3, 0.9, ch - 6, 'F');
+      }
       font(7, 'normal', C.muted); doc.text(L(c.k.toUpperCase()), cx + 4, cy + 5.5);
       font(14, 'bold'); doc.text(L(c.v), cx + 4, cy + 12.2);
       if (c.sub) { font(7.5, c.subColor ? 'bold' : 'normal', c.subColor || C.muted); doc.text(L(c.sub), cx + 4, cy + 16.4); }
@@ -122,6 +155,7 @@
     if (R.list.length) {
       section('Evolución de la presión arterial y el pulso');
       ensure(78);
+      if (NEU) neuBox(M - 2, y - 3, CW + 4, 70, 4);
       drawChart(doc, M, y, CW, 64, R.list, font, color);
       y += 72;
     }
@@ -130,9 +164,15 @@
     if (R.bpCount) {
       ensure(52);
       const colW = (CW - 8) / 2, top = y;
-      font(11, 'bold', C.primary); doc.text('Clasificación de las tomas', M, y);
-      doc.text('Promedio por horario', M + colW + 8, y);
-      color('setDrawColor', C.primary); doc.setLineWidth(0.4); doc.line(M, y + 1.8, M + CW, y + 1.8);
+      font(11, 'bold', C.primary);
+      if (NEU) {
+        color('setFillColor', C.primary); doc.roundedRect(M, y - 3.4, 1.6, 4.4, 0.8, 0.8, 'F'); doc.roundedRect(M + colW + 8, y - 3.4, 1.6, 4.4, 0.8, 0.8, 'F');
+        doc.text('Clasificación de las tomas', M + 4, y); doc.text('Promedio por horario', M + colW + 12, y);
+      } else {
+        doc.text('Clasificación de las tomas', M, y);
+        doc.text('Promedio por horario', M + colW + 8, y);
+        color('setDrawColor', C.primary); doc.setLineWidth(0.4); doc.line(M, y + 1.8, M + CW, y + 1.8);
+      }
       y += 7;
       // barra apilada
       let bx = M;
@@ -155,8 +195,8 @@
         startY: y - 1, margin: { left: M + colW + 8, right: M }, tableWidth: colW,
         head: [['Horario', 'Tomas', 'Presión', 'Pulso']],
         body: R.periods.map(p => [L(p.label), p.n, p.n ? `${p.sys}/${p.dia}` : '-', p.pulse ?? '-']),
-        theme: 'grid', styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 1.8, lineColor: C.line, lineWidth: 0.2, textColor: C.text },
-        headStyles: { fillColor: C.primary, textColor: 255, fontStyle: 'bold' },
+        theme: NEU ? 'plain' : 'grid', styles: Object.assign({ font: 'helvetica', fontSize: 8.5, cellPadding: 1.8, lineColor: C.line, lineWidth: 0.2, textColor: C.text }, T.body, T.lines),
+        headStyles: T.head, alternateRowStyles: NEU ? T.zebra : {},
         columnStyles: { 1: { halign: 'center' }, 2: { halign: 'center' }, 3: { halign: 'center' } }
       });
       y = Math.max(ly + 6, doc.lastAutoTable.finalY + 6);
@@ -170,8 +210,8 @@
         startY: y, margin: { left: M, right: M, bottom: 22 },
         head: [['Medicamento', 'Presentación / dosis', 'Esquema', 'Tomadas', 'Adherencia']],
         body: R.meds.map(m => [L(m.name), L(m.dose), L(m.schedule), `${m.taken}/${m.scheduled}`, `${m.pct}%`]),
-        theme: 'striped', styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 2, textColor: C.text },
-        headStyles: { fillColor: C.primary, textColor: 255 }, alternateRowStyles: { fillColor: C.zebra },
+        theme: 'striped', styles: Object.assign({ font: 'helvetica', fontSize: 8.5, cellPadding: 2, textColor: C.text }, T.body),
+        headStyles: T.head, alternateRowStyles: T.zebra,
         columnStyles: { 3: { halign: 'center', cellWidth: 18 }, 4: { halign: 'center', cellWidth: 20 } }
       }) + 8;
     }
@@ -186,8 +226,8 @@
         startY: y, margin: { left: M, right: M, bottom: 22 },
         head: [['Parámetro', 'Resultado', 'Unidad', 'Referencia', 'Estado']],
         body: lab.items.map(it => [L(it.name), L(it.value), L(it.unit), L(it.ref), it.flag ? LAB_TXT[it.flag] : '-']),
-        theme: 'striped', styles: { font: 'helvetica', fontSize: 8.5, cellPadding: 1.7, textColor: C.text },
-        headStyles: { fillColor: C.primary, textColor: 255 }, alternateRowStyles: { fillColor: C.zebra },
+        theme: 'striped', styles: Object.assign({ font: 'helvetica', fontSize: 8.5, cellPadding: 1.7, textColor: C.text }, T.body),
+        headStyles: T.head, alternateRowStyles: T.zebra,
         columnStyles: { 1: { halign: 'center', fontStyle: 'bold' }, 2: { cellWidth: 20 }, 3: { cellWidth: 34 }, 4: { cellWidth: 20, halign: 'center' } },
         didParseCell: d => {
           if (d.section !== 'body') return;
@@ -205,9 +245,9 @@
       head: [['Fecha', 'Hora', 'Sist.', 'Diast.', 'Pulso', 'Clasificación', 'Otros', 'Notas']],
       body: R.list.map(v => [L(v.dateLabel), v.time, v.sys ?? '-', v.dia ?? '-', v.pulse ?? '-', L(v.cat ? v.cat.label : '-'), L(v.other), L(v.notes)]),
       theme: 'striped',
-      styles: { font: 'helvetica', fontSize: 8, cellPadding: 1.7, textColor: C.text, overflow: 'linebreak', valign: 'middle' },
-      headStyles: { fillColor: C.primary, textColor: 255, fontStyle: 'bold' },
-      alternateRowStyles: { fillColor: C.zebra },
+      styles: Object.assign({ font: 'helvetica', fontSize: 8, cellPadding: 1.7, textColor: C.text, overflow: 'linebreak', valign: 'middle' }, T.body),
+      headStyles: T.head,
+      alternateRowStyles: T.zebra,
       columnStyles: {
         0: { cellWidth: 25 }, 1: { cellWidth: 12, halign: 'center' },
         2: { cellWidth: 12, halign: 'center', fontStyle: 'bold', textColor: C.sys },

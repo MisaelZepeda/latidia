@@ -63,17 +63,51 @@
     return `<svg class="pill-svg" viewBox="0 0 32 32" width="${size}" height="${size}" aria-hidden="true">${shapes[shape] || shapes.redonda}${score}${shine}</svg>`;
   }
   const FORM_ICON = { jarabe: 'bottle', suspension: 'bottle', solucion: 'bottle', inyeccion: 'syringe', gotas: 'droplet', inhalador: 'inhaler' };
+  // Color por omisión de cada presentación (el usuario puede cambiarlo)
+  const FORM_COLOR = { jarabe: '#fb923c', suspension: '#f9a8d4', solucion: '#93c5fd', gotas: '#93c5fd', inyeccion: '#93c5fd', sobre: '#4ade80',
+    inhalador: '#2563eb', parche: '#f3e9d2', crema: '#ffffff', supositorio: '#f3e9d2', ovulo: '#ffffff', otro: '#a78bfa' };
+  // Qué personaliza cada presentación
+  const LOOK_COLOR_LABEL = { jarabe: 'Color del líquido', suspension: 'Color del líquido', solucion: 'Color del líquido', gotas: 'Color del frasco', inyeccion: 'Color de la tapa',
+    sobre: 'Color del sobre', inhalador: 'Color del inhalador', parche: 'Color del parche', crema: 'Color del tubo', supositorio: 'Color', ovulo: 'Color', otro: 'Color' };
+  // Dibujo de cualquier presentación: pastillas con su forma; el resto con su envase en el color elegido
+  function medSVG(look, form, size = 28) {
+    if (!form || SOLID.includes(form)) return pillSVG(look, form, size);
+    const c = (look && look.color) || FORM_COLOR[form] || '#a78bfa';
+    const ln = 'stroke="rgba(15,23,42,.4)" stroke-width="1.1" stroke-linejoin="round"';
+    const shine = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${w / 2}" fill="#fff" opacity=".5"/>`;
+    const art = {
+      // Frasco con etiqueta; el líquido se ve en el color elegido
+      jarabe: `<rect x="12.5" y="2.5" width="7" height="4" rx="1" fill="#475569" ${ln}/><path d="M11 6.5h10v3l2 2.5V27a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 9 27V12l2-2.5Z" fill="#e2e8f0" ${ln}/>
+        <path d="M9.6 16H22.4V27a2 2 0 0 1-2 2h-8.8a2 2 0 0 1-2-2Z" fill="${c}" opacity=".9"/><rect x="11.5" y="18" width="9" height="6" rx="1" fill="#fff" opacity=".85"/>${shine(10.5, 12, 1.8, 6)}`,
+      gotas: `<path d="M14.5 2.5h3l1 6h-5Z" fill="#475569" ${ln}/><rect x="12" y="8.5" width="8" height="3.5" rx="1" fill="#64748b" ${ln}/>
+        <rect x="10" y="12" width="12" height="17.5" rx="3" fill="${c}" ${ln}/><rect x="12" y="17" width="8" height="7" rx="1" fill="#fff" opacity=".85"/>${shine(11.3, 13.5, 1.6, 5)}`,
+      inyeccion: `<rect x="11" y="3" width="10" height="5" rx="1.5" fill="${c}" ${ln}/><rect x="12.5" y="8" width="7" height="3" fill="#cbd5e1" ${ln}/>
+        <path d="M10.5 11h11v15.5a3 3 0 0 1-3 3h-5a3 3 0 0 1-3-3Z" fill="#f1f5f9" ${ln}/><path d="M11.1 19h9.8v7.5a2.4 2.4 0 0 1-2.4 2.4h-5a2.4 2.4 0 0 1-2.4-2.4Z" fill="${c}" opacity=".45"/>${shine(12, 12.5, 1.6, 6)}`,
+      inhalador: `<path d="M9 3h9a2 2 0 0 1 2 2v12H9Z" fill="#94a3b8" ${ln}/><path d="M7 15h14a3 3 0 0 1 3 3v6a4 4 0 0 1-4 4H11a4 4 0 0 1-4-4Z" fill="${c}" ${ln}/>
+        <rect x="20" y="21" width="9" height="6" rx="2" fill="${c}" ${ln}/>${shine(9, 17, 1.8, 7)}`,
+      // Tubo de crema o pomada
+      crema: `<g transform="rotate(-35 16 16)"><path d="M6 10.5h17l3 2v7l-3 2H6a1.5 1.5 0 0 1-1.5-1.5v-8A1.5 1.5 0 0 1 6 10.5Z" fill="${c}" ${ln}/>
+        <rect x="26" y="13" width="3.5" height="6" rx="1" fill="#64748b" ${ln}/><path d="M4.5 12v8" stroke="rgba(15,23,42,.3)" stroke-width="1" stroke-dasharray="1 1"/>
+        <rect x="9" y="13" width="10" height="6" rx="1" fill="#2563eb" opacity=".25"/>${shine(8, 11.6, 12, 1.4)}</g>`,
+      parche: `<rect x="4" y="4" width="24" height="24" rx="6" fill="${c}" ${ln}/><rect x="9" y="9" width="14" height="14" rx="3" fill="#fff" opacity=".55" stroke="rgba(15,23,42,.25)" stroke-dasharray="1.5 1.5"/>
+        <path d="M10 6h12" stroke="#fff" stroke-width="1.2" opacity=".6"/>`,
+      supositorio: `<path d="M16 3c4.5 3 7 8 7 14v9a3 3 0 0 1-3 3h-8a3 3 0 0 1-3-3v-9c0-6 2.5-11 7-14Z" fill="${c}" ${ln}/>${shine(12, 9, 1.8, 9)}`,
+      ovulo: `<ellipse cx="16" cy="16" rx="9" ry="12.5" fill="${c}" ${ln}/>${shine(11.5, 8, 2, 8)}`,
+      sobre: `<path d="M6 5l2.5 2 2.5-2 2.5 2 2.5-2 2.5 2 2.5-2 2.5 2 2.5-2v22H6Z" fill="${c}" ${ln}/><rect x="9" y="12" width="14" height="9" rx="1.5" fill="#fff" opacity=".8"/>
+        <path d="M11 15.5h10M11 18h7" stroke="rgba(15,23,42,.35)" stroke-width="1"/>`,
+      otro: `<circle cx="16" cy="16" r="12" fill="${c}" ${ln}/><path d="M16 10v12M10 16h12" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>`
+    };
+    art.suspension = art.jarabe; art.solucion = art.jarabe;
+    return `<svg class="pill-svg" viewBox="0 0 32 32" width="${size}" height="${size}" aria-hidden="true">${art[form] || art.otro}</svg>`;
+  }
   // Ícono de un medicamento para las listas
   function medIc(m, extra = '') {
-    if (m && (SOLID.includes(m.form) || (m.look && m.look.color))) {
-      return `<div class="item-ic med-ic" ${extra} title="${esc(medLookText(m))}">${pillSVG(m.look, m.form, 30)}</div>`;
-    }
-    return `<div class="item-ic" style="background:var(--primary-soft);color:var(--primary)" ${extra}>${icon(FORM_ICON[m && m.form] || 'pill')}</div>`;
+    return `<div class="item-ic med-ic" ${extra} title="${esc(medLookText(m || {}))}">${medSVG(m && m.look, m && m.form, 30)}</div>`;
   }
   function medLookText(m) {
     const l = m.look || {};
     const P = PRESENTATIONS[m.form];
-    return [P && P.label, m.form !== 'capsula' && l.shape && PILL_SHAPES[l.shape].toLowerCase(), l.color && colorName(l.color).toLowerCase() + (l.color2 && l.color2 !== l.color ? ' y ' + colorName(l.color2).toLowerCase() : ''),
+    return [P && P.label, SOLID.includes(m.form) && m.form !== 'capsula' && l.shape && PILL_SHAPES[l.shape] && PILL_SHAPES[l.shape].toLowerCase(), l.color && colorName(l.color).toLowerCase() + (l.color2 && l.color2 !== l.color ? ' y ' + colorName(l.color2).toLowerCase() : ''),
       l.scored && 'ranurada', l.imprint && `grabado «${l.imprint}»`, l.brand].filter(Boolean).join(', ');
   }
   const EVERY_OPTS = [[4, 'Cada 4 horas'], [6, 'Cada 6 horas'], [8, 'Cada 8 horas'], [12, 'Cada 12 horas'], [24, 'Una vez al día (24 h)'], [48, 'Cada 48 horas'], [72, 'Cada 72 horas'], [168, 'Una vez a la semana']];
@@ -138,6 +172,7 @@
     state.habits = (await DB.all('habits')).sort((a, b) => a.at.localeCompare(b.at));
     state.settings = Object.assign({}, DEFAULT_SETTINGS, settings);
     applyTextSize();
+    applyStyle();
     if (!settings.bpTimes) await DB.setKV('settings', state.settings); // el service worker lee estos valores
     state.vitals = vitals.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
     state.meds = meds.sort((a, b) => a.name.localeCompare(b.name));
@@ -147,6 +182,13 @@
     if (typeof started !== 'undefined' && started && Cloud.user) schedulePushSync();
   }
   const saveSettings = () => DB.setKV('settings', state.settings);
+  // Estilo visual: clásico o neumórfico (se recuerda también en el dispositivo para aplicarlo antes de pintar)
+  function applyStyle() {
+    const st = state.settings.uiStyle || 'classic';
+    if (st === 'neu') document.documentElement.dataset.style = 'neu'; else delete document.documentElement.dataset.style;
+    try { st === 'neu' ? localStorage.setItem('ms-style', 'neu') : localStorage.removeItem('ms-style'); } catch (_) {}
+    if (typeof syncThemeColor === 'function') syncThemeColor();
+  }
   function applyTextSize() {
     const t = state.settings.textSize;
     if (t && t !== 'normal') document.documentElement.dataset.text = t; else delete document.documentElement.dataset.text;
@@ -563,7 +605,7 @@
     modal({
       title: 'Marcar dosis', submit: 'Cerrar', cancel: null,
       body: list.length ? `${due.length > 1 ? `<button type="button" class="btn block" data-all>${icon('check')} Tomar las ${due.length} de ahora</button>` : ''}
-        <div class="list">${list.map(d => `<div class="item"><div class="item-body"><div class="item-title row" style="gap:6px;flex-wrap:nowrap">${SOLID.includes(d.med.form) || (d.med.look && d.med.look.color) ? pillSVG(d.med.look, d.med.form, 18) : ''}${esc(d.med.name)}</div>
+        <div class="list">${list.map(d => `<div class="item"><div class="item-body"><div class="item-title row" style="gap:6px;flex-wrap:nowrap">${medSVG(d.med.look, d.med.form, 18)}${esc(d.med.name)}</div>
           <div class="item-sub">${d.time}${doseLabel(d.med) ? ' · ' + esc(doseLabel(d.med)) : ''}${at(today(), d.time) < now ? ' · <span style="color:var(--warn)">Pendiente</span>' : ''}</div></div>
           <button type="button" class="icon-btn" data-k="${d.key}" data-s="skipped" aria-label="Omitir">${icon('skip')}</button>
           <button type="button" class="btn small" data-k="${d.key}" data-s="taken">${icon('check')} Tomada</button></div>`).join('')}</div>`
@@ -1411,7 +1453,7 @@
     const realTxt = st === 'taken' && realAt && dateKey(realAt) === ds ? ' ' + timeKey(realAt) : '';
     return `<div class="item dose ${st || ''}">
       <button class="dose-btn ${st || ''}" data-act="dose" data-key="${d.key}" aria-label="${st ? 'Editar toma' : 'Marcar como tomada'}" title="${st ? 'Editar toma' : 'Marcar como tomada'}">${icon(st === 'skipped' ? 'skip' : 'check')}</button>
-      <div class="item-body"><div class="item-title row" style="gap:6px;flex-wrap:nowrap">${SOLID.includes(d.med.form) || (d.med.look && d.med.look.color) ? pillSVG(d.med.look, d.med.form, 18) : ''}<span style="overflow:hidden;text-overflow:ellipsis">${esc(d.med.name)}</span></div>
+      <div class="item-body"><div class="item-title row" style="gap:6px;flex-wrap:nowrap">${medSVG(d.med.look, d.med.form, 18)}<span style="overflow:hidden;text-overflow:ellipsis">${esc(d.med.name)}</span></div>
         <div class="item-sub">${d.time}${doseLabel(d.med) ? ' · ' + esc(doseLabel(d.med)) : ''}${st === 'taken' ? ` · <span style="color:var(--ok)">Tomada${realTxt}</span>` : st === 'skipped' ? ' · Omitida' : past ? ' · <span style="color:var(--warn)">Pendiente</span>' : ''}</div>
         ${it && it.note ? `<div class="item-sub">${esc(it.note)}</div>` : ''}</div>
       ${st ? `<button class="icon-btn" data-act="dose" data-key="${d.key}" title="Editar toma" aria-label="Editar toma">${icon('edit')}</button>`
@@ -1553,8 +1595,9 @@
   const parseStrength = v => { v = String(v || '').trim().replace(',', '.'); return !v ? null : /^\d+(\.\d+)?$/.test(v) ? +v : v; };
   function readLook(f) {
     const val = n => { const r = $(`input[name="${n}"]:checked`, f); return r ? r.value : ''; };
-    const lk = { shape: f.form.value === 'capsula' ? 'capsula' : val('shape') || 'redonda', color: val('color'), color2: f.form.value === 'capsula' ? val('color2') : '',
-      scored: f.form.value !== 'capsula' && f.scored.checked, imprint: f.imprint.value.trim(), brand: f.brand.value.trim() };
+    const fm = f.form.value, solid = SOLID.includes(fm);
+    const lk = { shape: !solid ? '' : fm === 'capsula' ? 'capsula' : val('shape') || 'redonda', color: val('color'), color2: fm === 'capsula' ? val('color2') : '',
+      scored: solid && fm !== 'capsula' && f.scored.checked, imprint: solid ? f.imprint.value.trim() : '', brand: f.brand.value.trim() };
     for (const k of Object.keys(lk)) if (!lk[k]) delete lk[k];
     return lk;
   }
@@ -1587,7 +1630,7 @@
       const head = grouped && e.group !== last ? `<div class="lib-group">${esc(e.group)}</div>` : '';
       last = e.group;
       const p0 = e.pres[0];
-      return `${head}<button type="button" class="lib-item" data-sug="${i}"><span class="lib-ic">${p0 && p0.look && p0.look.color ? pillSVG(p0.look, p0.form, 22) : icon(FORM_ICON[p0 && p0.form] || 'pill')}</span>
+      return `${head}<button type="button" class="lib-item" data-sug="${i}"><span class="lib-ic">${p0 ? medSVG(p0.look, p0.form, 22) : icon('pill')}</span>
         <span class="item-body"><b>${esc(e.name)}</b><small>${esc(e.mine ? 'Mis medicamentos' + (e.pres.length ? ' · ' + e.pres.map(presLabel).join(' · ') : '') : e.pres.map(presLabel).join(' · '))}</small></span></button>`;
     }).join('');
   }
@@ -1714,7 +1757,7 @@
           <label class="field"><span>Duración (días)</span><input type="number" name="durDays" inputmode="numeric" min="1" max="3650" placeholder="Continuo" value="${durDays}"></label>
           <label class="field"><span>Hasta (opcional)</span><input type="date" name="end" value="${esc(v.end)}"></label>
         </div>
-        <div data-look ${SOLID.includes(v.form) ? '' : 'hidden'} class="stack-v" style="gap:12px">
+        <div data-look ${v.form ? '' : 'hidden'} class="stack-v" style="gap:12px">
           <div class="form-section">Apariencia (opcional)</div>
           <div class="look-head"><div class="pill-big" id="pillPrev"></div><div class="small muted" id="pillTxt">Elige la forma y el color para reconocerla fácilmente.</div></div>
           <div class="field" data-shape-field><span>Forma</span><div class="shape-pick">${Object.entries(PILL_SHAPES).map(([k, l]) => `<label title="${l}"><input type="radio" name="shape" value="${k}" ${look.shape === k ? 'checked' : ''}><span>${pillSVG({ shape: k, color: '#e2e8f0' }, 'tableta', 30)}<small>${l}</small></span></label>`).join('')}</div></div>
@@ -1722,7 +1765,7 @@
           <div class="field" data-c2-field hidden><span>Color de la otra mitad</span><div class="swatches">${PILL_COLORS.map(([c, l]) => `<label title="${l}"><input type="radio" name="color2" value="${c}" ${look.color2 === c ? 'checked' : ''}><span style="background:${c}"></span></label>`).join('')}</div></div>
           <label class="check" data-score-field><input type="checkbox" name="scored" ${look.scored ? 'checked' : ''}> Tiene ranura (línea para partirla)</label>
           <div class="fields">
-            <label class="field"><span>Grabado</span><input name="imprint" value="${esc(look.imprint)}" placeholder="Ej. 50, M 15" maxlength="20"></label>
+            <label class="field" data-imprint-field><span>Grabado</span><input name="imprint" value="${esc(look.imprint)}" placeholder="Ej. 50, M 15" maxlength="20"></label>
             <label class="field"><span>Marca o laboratorio</span><input name="brand" value="${esc(look.brand)}" placeholder="Ej. genérico IMSS" maxlength="40"></label>
           </div>
         </div>
@@ -1789,17 +1832,18 @@
         });
         const update = () => {
           const P = PRESENTATIONS[f.form.value];
-          // Apariencia: solo para tabletas, cápsulas, pastillas y grageas
-          const solid = SOLID.includes(f.form.value), caps = f.form.value === 'capsula';
-          $('[data-look]', f).hidden = !solid;
-          $('[data-shape-field]', f).hidden = caps;
-          $('[data-score-field]', f).hidden = caps;
+          // Apariencia: pastillas con forma, ranura y grabado; cremas, jarabes, parches, etc. con su color
+          const fm = f.form.value, solid = SOLID.includes(fm), caps = fm === 'capsula';
+          $('[data-look]', f).hidden = !fm;
+          $('[data-shape-field]', f).hidden = !solid || caps;
+          $('[data-score-field]', f).hidden = !solid || caps;
+          $('[data-imprint-field]', f).hidden = !solid;
           $('[data-c2-field]', f).hidden = !caps;
-          $('[data-c1-label]', f).textContent = caps ? 'Color de una mitad' : 'Color';
+          $('[data-c1-label]', f).textContent = caps ? 'Color de una mitad' : solid ? 'Color' : (LOOK_COLOR_LABEL[fm] || 'Color');
           const lk = readLook(f);
-          $('#pillPrev').innerHTML = pillSVG(lk, f.form.value, 64);
-          const desc = medLookText({ form: f.form.value, look: lk });
-          $('#pillTxt').textContent = lk.color ? cap(desc) : 'Elige la forma y el color para reconocerla fácilmente.';
+          $('#pillPrev').innerHTML = medSVG(lk, fm, 64);
+          const desc = medLookText({ form: fm, look: lk });
+          $('#pillTxt').textContent = lk.color || lk.brand ? cap(desc) : solid ? 'Elige la forma y el color para reconocerla fácilmente.' : 'Elige el color del envase para reconocerlo fácilmente.';
           $('#qtyUnit').textContent = P ? (Number(f.qty.value || 1) <= 1 ? P.u1 : P.u2) : 'unidad(es)';
           const d = draft();
           const next = MS.nextDoses(d, new Date(Math.max(Date.now(), at(d.start).getTime())) , 6);
@@ -1854,7 +1898,7 @@
           start: f.start.value, end: f.end.value, notes: f.notes.value.trim(), active: f.active.checked
         });
         delete med.libEntry;
-        if (SOLID.includes(med.form)) med.look = readLook(f); else delete med.look;
+        if (med.form) med.look = readLook(f); else delete med.look;
         med.dose = doseLabel(Object.assign({}, med, { dose: m.dose || '' }));
         // Inventario: solo se reinicia el conteo si cambiaste la cantidad
         const stockIn = f.stock.value === '' ? null : +f.stock.value;
@@ -2692,6 +2736,9 @@
         <div class="card">
           <div class="card-head"><h3>${icon('sun')} Apariencia</h3></div>
           <div class="seg">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Oscuro']].map(([v, l]) => `<button data-act="theme" data-v="${v}" class="${theme === v ? 'active' : ''}">${l}</button>`).join('')}</div>
+          <div class="small muted" style="margin:14px 0 6px">Estilo</div>
+          <div class="style-pick">${[['classic', 'Clásico', 'Tarjetas con borde y sombra suave'], ['neu', 'Neumórfico', 'Relieve suave, botones que se hunden']].map(([v, l, d]) => `<button type="button" data-act="ui-style" data-v="${v}" class="style-opt ${(s.uiStyle || 'classic') === v ? 'active' : ''}">
+            <span class="style-demo ${v}"><i></i><b></b></span><span><b>${l}</b><small>${d}</small></span></button>`).join('')}</div>
           <div class="small muted" style="margin:14px 0 6px">Tamaño del texto</div>
           <div class="seg">${[['normal', 'Normal'], ['grande', 'Grande'], ['muy', 'Muy grande']].map(([v, l]) => `<button data-act="text-size" data-v="${v}" class="${(s.textSize || 'normal') === v ? 'active' : ''}">${l}</button>`).join('')}</div>
           <button class="btn ghost small" data-act="onboarding" style="margin-top:14px">${icon('info')} Ver la guía de bienvenida</button>
@@ -2759,6 +2806,7 @@
   const actions = {
     fab: () => quickMenu(),
     'dose-all': el => markDoses(el.dataset.keys.split(',')),
+    'ui-style': async el => { state.settings.uiStyle = el.dataset.v; applyStyle(); await saveSettings(); render(); toast(el.dataset.v === 'neu' ? 'Estilo neumórfico activado' : 'Estilo clásico activado', 'check'); },
     'text-size': async el => { state.settings.textSize = el.dataset.v; applyTextSize(); await saveSettings(); render(); },
     onboarding: () => onboarding(0),
     'bp-goal': () => bpGoalForm(),
@@ -2838,7 +2886,7 @@
       el.disabled = true; el.innerHTML = 'Generando…';
       try {
         await ReportPDF.load();
-        const blob = ReportPDF.build(pdfData());
+        const blob = ReportPDF.build(Object.assign(pdfData(), { style: state.settings.uiStyle || 'classic' }));
         const nm = (state.settings.name || 'paciente').normalize('NFD').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '');
         await deliverFile(blob, `Reporte-presion_${nm}_${state.report.from}_a_${state.report.to}.pdf`, 'Reporte de presión arterial');
       } catch (e) { console.error(e); toast(e.message || 'No se pudo generar el PDF'); }
@@ -2941,8 +2989,10 @@
     const t = document.documentElement.dataset.theme;
     $$('meta[name="theme-color"]').forEach(m => {
       if (!m.dataset.media) m.dataset.media = m.getAttribute('media') || '';
-      if (t) { m.removeAttribute('media'); m.content = t === 'dark' ? '#0a1220' : '#f3f6fa'; }
-      else { m.setAttribute('media', m.dataset.media); m.content = m.dataset.media.includes('dark') ? '#0a1220' : '#f3f6fa'; }
+      const neu = document.documentElement.dataset.style === 'neu';
+      const bg = dark => neu ? (dark ? '#222a36' : '#e6ebf2') : (dark ? '#0a1220' : '#f3f6fa');
+      if (t) { m.removeAttribute('media'); m.content = bg(t === 'dark'); }
+      else { m.setAttribute('media', m.dataset.media); m.content = bg(m.dataset.media.includes('dark')); }
     });
   }
   syncThemeColor();

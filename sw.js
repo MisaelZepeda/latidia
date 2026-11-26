@@ -1,7 +1,7 @@
 /* Latidia — service worker: caché offline + notificaciones */
 importScripts('js/core.js');
 
-const CACHE = 'latidia-v23';
+const CACHE = 'latidia-v24';
 // Librerías externas versionadas (no cambian): caché primero
 const CDN = ['https://www.gstatic.com/firebasejs/', 'https://cdn.jsdelivr.net/npm/'];
 const ASSETS = [
@@ -9,6 +9,7 @@ const ASSETS = [
   'index.html',
   'manifest.webmanifest',
   'css/styles.css',
+  'css/neu.css',
   'js/core.js',
   'js/firebase-config.js',
   'js/push-config.js',

@@ -394,6 +394,18 @@ a { color: var(--primary); }
 .ob-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--border); }
 .ob-dots i.on { background: var(--primary); width: 22px; border-radius: 4px; }
 
+/* Selector de estilo */
+.style-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.style-opt { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 14px; border: 2px solid var(--border); background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.style-opt.active { border-color: var(--primary); }
+.style-opt small { display: block; color: var(--muted); font-size: .75rem; }
+.style-demo { width: 42px; height: 42px; border-radius: 12px; flex: none; display: grid; place-items: center; position: relative; }
+.style-demo.classic { background: #fff; border: 1px solid #dde3ec; box-shadow: 0 2px 6px rgba(15,26,43,.12); }
+.style-demo.neu { background: #e6ebf2; box-shadow: 4px 4px 8px #bec8d6, -4px -4px 8px #fff; }
+.style-demo i { width: 18px; height: 8px; border-radius: 4px; background: #1d4ed8; }
+.style-demo.neu i { box-shadow: inset 2px 2px 3px rgba(0,0,0,.25); }
+.style-demo b { display: none; }
+
 /* Agua */
 .water-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
 .water-total { font-size: 2rem; font-weight: 700; line-height: 1.1; color: var(--primary); }
