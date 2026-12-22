@@ -10,7 +10,8 @@
     { name: 'medicsoft', version: 1, stores: ['vitals', 'meds', 'intakes', 'appts', 'kv'] },
     { name: 'latidia-labs', version: 1, stores: ['labs'] },
     { name: 'latidia-water', version: 1, stores: ['water'] },
-    { name: 'latidia-habits', version: 1, stores: ['habits'] }
+    { name: 'latidia-habits', version: 1, stores: ['habits'] },
+    { name: 'latidia-copias', version: 1, stores: ['copias'] } // copias automáticas; solo en este dispositivo
   ];
   const STORES = ['vitals', 'meds', 'intakes', 'appts', 'labs', 'water', 'habits', 'kv'];
   const dbOf = store => DATABASES.find(d => d.stores.includes(store));
@@ -62,15 +63,35 @@
     async exportAll() {
       const out = { app: 'medicsoft', version: 1, exported: new Date().toISOString() };
       for (const s of STORES) out[s] = await DB.all(s);
+      out.kv = out.kv.filter(x => x.key === 'settings'); // las claves de notificaciones son de cada dispositivo
       return out;
     },
     async importAll(data) {
       if (!data || data.app !== 'medicsoft') throw new Error('Archivo no válido');
       for (const s of STORES) {
         if (!Array.isArray(data[s])) continue;
-        await DB.clear(s);
-        for (const item of data[s]) await DB.put(s, item);
+        if (s === 'kv') {
+          const st = data.kv.find(x => x && x.key === 'settings');
+          if (st) await DB.put('kv', st);
+          continue;
+        }
+        // Primero se guarda lo nuevo y después se quita lo que no venía: si algo falla a medias no se pierde nada
+        const items = data[s].filter(x => x && x.id != null);
+        const ids = new Set(items.map(x => String(x.id)));
+        for (const item of items) await DB.put(s, item);
+        for (const old of await DB.all(s)) if (!ids.has(String(old.id))) await DB.del(s, old.id);
       }
+    },
+    // Copias automáticas (las últimas 7) para poder deshacer un borrado o una importación equivocada
+    async snapshot(reason) {
+      const data = await DB.exportAll();
+      const n = STORES.reduce((t, s) => t + (s === 'kv' ? 0 : data[s].length), 0);
+      if (!n) return null;
+      const snap = { id: Date.now(), at: new Date().toISOString(), reason: reason || 'auto', n, data };
+      await DB.put('copias', snap);
+      const all = (await DB.all('copias')).sort((a, b) => b.id - a.id);
+      for (const old of all.slice(7)) await DB.del('copias', old.id);
+      return snap;
     }
   };
 
@@ -88,9 +109,31 @@
   // Medicamento por intervalo ("cada N horas" desde la primera toma) o por horarios fijos (formato original)
   const isInterval = med => med.mode === 'interval' && Number(med.every) > 0;
 
+  // Medicamento "solo cuando lo necesite": sin horario ni recordatorios
+  const isPRN = med => med.mode === 'prn';
+
+  // Esquema vigente en una fecha. Al cambiar horarios se guarda el anterior en `versions`
+  // ([{until, s:{…}}], ordenado) para que las tomas pasadas se midan con el horario que tenían.
+  const SCHED = ['mode', 'every', 'firstTime', 'times', 'days', 'start', 'end', 'active'];
+  function schedOf(med) { const o = {}; for (const k of SCHED) if (med[k] !== undefined) o[k] = med[k]; return o; }
+  function verOn(med, dateStr) {
+    const v = (med.versions || []).find(x => dateStr < x.until);
+    return v ? Object.assign({}, v.s) : med;
+  }
+  // Devuelve `versions` para el medicamento nuevo si el esquema cambió respecto al anterior
+  function nextVersions(prev, next, dateStr) {
+    const list = (prev.versions || []).slice();
+    if (JSON.stringify(schedOf(prev)) === JSON.stringify(schedOf(next))) return list;
+    if (list.length && list[list.length - 1].until === dateStr) return list; // ya cambió hoy: se conserva el de ayer
+    if (prev.start && prev.start >= dateStr) return list;                    // aún no empezaba
+    return list.concat({ until: dateStr, s: schedOf(prev) }).slice(-30);
+  }
+
   // ¿Le toca este medicamento en esta fecha?
   function medScheduledOn(med, dateStr) {
-    if (med.active === false) return false;
+    if (med.deleted && dateStr >= med.deleted) return false;
+    med = verOn(med, dateStr);
+    if (med.active === false || isPRN(med)) return false;
     if (med.start && dateStr < med.start) return false;
     if (med.end && dateStr > med.end) return false;
     if (!isInterval(med) && med.days && med.days.length && med.days.length < 7) {
@@ -102,6 +145,8 @@
 
   // Horas de toma de un medicamento en una fecha (HH:MM)
   function medTimesOn(med, dateStr) {
+    med = verOn(med, dateStr);
+    if (isPRN(med)) return [];
     if (!isInterval(med)) return med.times || [];
     const step = Number(med.every) * 3600000;
     const anchor = at(med.start || dateStr, med.firstTime || '08:00').getTime();
@@ -158,7 +203,7 @@
     const since = med.stockAt || '';
     const used = intakes.filter(i => i.medId === med.id && i.status === 'taken' && (i.at || '') >= since).length * per;
     const left = Math.max(0, Math.round((+med.stock - used) * 100) / 100);
-    const perDay = isInterval(med) ? 24 / (+med.every || 24) * per
+    const perDay = isPRN(med) ? 0 : isInterval(med) ? 24 / (+med.every || 24) * per
       : (med.times || []).length * ((med.days && med.days.length) || 7) / 7 * per;
     const days = perDay ? Math.floor(left / perDay) : null;
     return { left, perDay, days, low: days != null && days <= (+med.refillDays || 5) };
@@ -172,7 +217,7 @@
   async function remindersBetween(from, to) {
     const settings = await DB.getKV('settings', {});
     if (settings.notify === false) return [];
-    const [meds, intakes, appts, water] = await Promise.all([DB.all('meds'), DB.all('intakes'), DB.all('appts'), DB.all('water').catch(() => [])]);
+    const [meds, intakes, appts, water, vitals] = await Promise.all([DB.all('meds'), DB.all('intakes'), DB.all('appts'), DB.all('water').catch(() => []), DB.all('vitals')]);
     const taken = new Set(intakes.map(i => i.id));
     const out = [];
     const inRange = when => when >= from && when <= to;
@@ -197,7 +242,7 @@
       if (settings.notifyStock !== false) {
         const ahead = Math.round((at(ds) - at(dateKey(new Date()))) / 86400000);
         for (const m of meds) {
-          if (m.active === false || (m.end && m.end < ds)) continue;
+          if (m.active === false || m.deleted || (m.end && m.end < ds)) continue;
           const st = medStock(m, intakes);
           if (!st || st.days == null) continue;
           const left = st.days - Math.max(0, ahead);
@@ -225,6 +270,8 @@
         for (const t of settings.bpTimes || []) {
           const when = at(ds, t);
           if (!inRange(when)) continue;
+          // Si ya te mediste en los 90 minutos anteriores, el aviso sobra
+          if (vitals.some(v => v.date === ds && v.sys && at(ds, v.time) <= when && when - at(ds, v.time) <= 90 * 60000)) continue;
           out.push({
             tag: `bp:${ds}|${t}`, when,
             title: '❤️ Toma tu presión',
@@ -380,6 +427,18 @@
     await DB.put('intakes', { id: key, medId, date, time, status: status || 'taken', at: new Date().toISOString() });
   }
 
+  // Número en el ícono de la app: dosis de hoy que ya tocaban y no se han marcado
+  async function updateBadge() {
+    const nav = g.navigator;
+    if (!nav || !nav.setAppBadge) return;
+    try {
+      const [meds, intakes, settings] = await Promise.all([DB.all('meds'), DB.all('intakes'), DB.getKV('settings', {})]);
+      const done = new Set(intakes.map(i => i.id)), now = new Date(), ds = dateKey(now);
+      const n = settings.badge === false ? 0 : dosesForDate(meds, ds).filter(d => !done.has(d.key) && at(ds, d.time) <= now).length;
+      if (n) await nav.setAppBadge(n); else await nav.clearAppBadge();
+    } catch (_) {}
+  }
+
   async function snooze(n, minutes) {
     const list = await DB.getKV('snoozed', []);
     list.push({ tag: n.tag || 'snooze', title: n.title, body: n.body, data: n.data, actions: n.actions,
@@ -388,5 +447,6 @@
   }
 
   g.MS = { DB, pad, dateKey, timeKey, at, uid, medScheduledOn, medTimesOn, nextDoses, isInterval, dosesForDate, bpCategory, computeDue, runReminders, markTaken, snooze,
-    markSent, logNotifications, pushReminders, serverPushActive, addWaterFromNotification, medStock };
+    markSent, logNotifications, pushReminders, serverPushActive, addWaterFromNotification, medStock,
+    isPRN, nextVersions, updateBadge };
 })(typeof self !== 'undefined' ? self : window);

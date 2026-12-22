@@ -126,6 +126,7 @@
     return parts.length ? parts.join(' · ') : (m.dose || '');
   }
   function schedLabel(m) {
+    if (MS.isPRN(m)) return ['Cuando lo necesite', +m.prnHours && `cada ${m.prnHours} h como mínimo`, +m.prnMax && `máx. ${m.prnMax} en 24 h`].filter(Boolean).join(' · ');
     if (MS.isInterval(m)) {
       const e = Number(m.every);
       const txt = e === 24 ? 'Una vez al día' : e === 168 ? 'Una vez a la semana' : `Cada ${e} h`;
@@ -156,7 +157,7 @@
 
   // ---------- Estado ----------
   const state = {
-    settings: {}, vitals: [], meds: [], intakes: [], appts: [],
+    settings: {}, vitals: [], meds: [], medsAll: [], intakes: [], appts: [], labs: [], water: [], habits: [],
     reg: null, installEvt: null,
     vitalsRange: 30, medDay: today(), 
     calMonth: null, calSel: today(),
@@ -164,7 +165,9 @@
   };
   const DEFAULT_SETTINGS = { name: '', doctor: '', notify: true, notifyMeds: true, notifyAppts: true, notifyBP: true, bpTimes: ['08:00', '20:00'] };
 
+  let P = {}; // funciones de plus.js (se crean al final de este archivo)
   async function load() {
+    if (Cloud.configured && !Cloud.user) return; // sin sesión no hay datos que leer ni valores que guardar
     const [settings, vitals, meds, intakes, appts, labs, water] = await Promise.all([
       DB.getKV('settings', {}), DB.all('vitals'), DB.all('meds'), DB.all('intakes'), DB.all('appts'), DB.all('labs'), DB.all('water')
     ]);
@@ -173,9 +176,11 @@
     state.settings = Object.assign({}, DEFAULT_SETTINGS, settings);
     applyTextSize();
     applyStyle();
+    if (P.applyAccent) P.applyAccent();
     if (!settings.bpTimes) await DB.setKV('settings', state.settings); // el service worker lee estos valores
     state.vitals = vitals.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
-    state.meds = meds.sort((a, b) => a.name.localeCompare(b.name));
+    state.medsAll = meds.sort((a, b) => a.name.localeCompare(b.name)); // incluye los archivados (para el historial)
+    state.meds = state.medsAll.filter(m => !m.deleted);
     state.intakes = intakes;
     state.appts = appts.sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
     state.labs = labs.sort((a, b) => b.date.localeCompare(a.date));
@@ -193,7 +198,16 @@
     const t = state.settings.textSize;
     if (t && t !== 'normal') document.documentElement.dataset.text = t; else delete document.documentElement.dataset.text;
   }
-  const intakeMap = () => new Map(state.intakes.map(i => [i.id, i]));
+  let imCache = { of: null };
+  function intakeIndex() {
+    if (imCache.of !== state.intakes) {
+      const byDay = new Map();
+      for (const i of state.intakes) { if (!byDay.has(i.date)) byDay.set(i.date, []); byDay.get(i.date).push(i); }
+      imCache = { of: state.intakes, map: new Map(state.intakes.map(i => [i.id, i])), byDay };
+    }
+    return imCache;
+  }
+  const intakeMap = () => intakeIndex().map;
 
   // ---------- UI helpers ----------
   const haptic = (ms = 12) => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (_) {} };
@@ -209,6 +223,7 @@
       el.appendChild(b);
       el.style.pointerEvents = 'auto';
     }
+    while ($('#toasts').children.length > 1) $('#toasts').firstChild.remove(); // máximo 2 a la vez
     $('#toasts').appendChild(el);
     setTimeout(() => el.remove(), action ? 6000 : 2800);
   }
@@ -258,7 +273,9 @@
     const finish = v => { if (!done) { done = true; res(v); } };
     modal({ title, body: `<p>${text}</p>`, submit, danger: true, onSubmit: () => finish(true) });
     $$('#modalForm [data-close]').forEach(b => b.addEventListener('click', () => finish(false)));
-    $('#modal').addEventListener('close', () => finish(false), { once: true });
+    // Un 'close' atrasado de la ventana anterior no debe cancelar esta: solo cuenta si de verdad está cerrada
+    const dlg = $('#modal');
+    dlg.addEventListener('close', function off() { if (dlg.open) return; dlg.removeEventListener('close', off); finish(false); });
   });
 
   function download(name, content, type) {
@@ -312,7 +329,8 @@
   ];
   // En el celular la barra inferior muestra 5 accesos; el resto vive en «Más»
   function renderMore() {
-    return `<div class="card"><div class="list">${ROUTES.filter(r => r.group === 'mas').map(r => `
+    return `<button class="search-btn" data-act="search">${icon('search')} Buscar en Latidia</button>
+      <div class="card"><div class="list">${ROUTES.filter(r => r.group === 'mas').map(r => `
       <a class="item more-link" href="#/${r.id}"><div class="item-ic" style="background:var(--primary-soft);color:var(--primary)">${icon(r.icon)}</div>
         <div class="item-body"><div class="item-title">${r.label}</div><div class="item-sub">${r.sub}</div></div>${icon('right')}</a>`).join('')}</div></div>`;
   }
@@ -352,6 +370,9 @@
     if (params.get('nuevo') && route.fab) {
       history.replaceState(null, '', '#/' + route.id);
       route.fab();
+    } else if (params.get('q') === 'agua') {
+      history.replaceState(null, '', '#/' + route.id);
+      actions['water-custom']();
     }
     updateHeaderButtons();
   }
@@ -396,7 +417,7 @@
             <div class="big num" style="margin:14px 0 6px">${last.sys}/${last.dia} <small>mmHg</small></div>
             <div class="row">${last.pulse ? `<span class="chip">${icon('pulse')} ${last.pulse} lpm</span>` : ''}<span class="chip"><span class="dot" style="color:${cat.color}"></span>${cat.label}</span></div>`
             : `<div style="margin:18px 0" class="muted">Aún no tienes registros. Registra tu primera toma.</div>`}
-          <div style="margin-top:16px;position:relative;z-index:1"><button class="btn" style="background:#fff;color:#1d4ed8" data-act="new-vital">${icon('plus')} Registrar toma</button></div>
+          <div style="margin-top:16px;position:relative;z-index:1"><button class="btn" style="background:#fff;color:var(--h1)" data-act="new-vital">${icon('plus')} Registrar toma</button></div>
         </div>`,
       resumen: () => `<div class="grid stats">
           <div class="card stat">${statIc('trend', 'var(--sys)')}<div><div class="label">Promedio 7 días</div><div class="value num">${wBP.length ? `${avg(wBP.map(v => v.sys))}/${avg(wBP.map(v => v.dia))}` : '—'}</div></div></div>
@@ -425,6 +446,7 @@
         </div>`
     };
     W.ahora = () => nowCard();
+    W.dia = () => P.dayCard();
     const shown = homeLayout().filter(w => w.on);
     const due = doses.filter(d => at(today(), d.time) <= new Date());
     const dueTaken = due.filter(d => im.get(d.key)?.status === 'taken').length;
@@ -567,11 +589,13 @@
     const due = dosesForDate(state.meds, today()).filter(x => !im.has(x.key) && at(today(), x.time) <= new Date(now.getTime() + 60 * 60000));
     const items = [
       ['vital', 'heart', 'var(--sys)', 'Presión', 'Registrar toma'],
+      ['guided', 'clock', 'var(--sys)', 'Medición guiada', 'Descanso y 2 lecturas'],
       ['dose', 'pill', 'var(--primary)', 'Dosis', due.length ? `${due.length} por tomar` : 'Marcar tomada'],
       ['water', 'droplet', '#0ea5e9', 'Agua', '+250 ml'],
       ['water-more', 'droplet', '#0284c7', 'Agua', 'Otra cantidad'],
       ['coffee', 'coffee', 'var(--pulse)', 'Café', '+1 taza'],
       ['salt', 'alert', 'var(--warn)', 'Comida salada', '+1'],
+      ['symptom', 'chat', 'var(--warn)', 'Síntoma', '¿Cómo te sientes?'],
       ['appt', 'calendar', 'var(--warn)', 'Cita', 'Agendar'],
       ['med', 'pill', 'var(--ok)', 'Medicamento', 'Agregar nuevo'],
       ['lab', 'flask', 'var(--pulse)', 'Análisis', 'Resultados'],
@@ -589,6 +613,7 @@
         $('#modal').close();
         const k = b.dataset.q;
         setTimeout(() => ({
+          guided: () => P.guidedBP(), symptom: () => P.symptomForm(),
           vital: () => vitalForm(), dose: () => doseSheet(), water: () => addWater(250), 'water-more': () => actions['water-custom'](),
           coffee: () => addHabit('coffee', 1), salt: () => addHabit('salt', 1), appt: () => apptForm(null, today()),
           med: () => medForm(), lab: () => labChooser(), question: () => questionForm()
@@ -600,17 +625,21 @@
   // Dosis de hoy para marcar desde cualquier pantalla
   function doseSheet() {
     const im = intakeMap(), now = new Date();
+    const prn = P.prnMeds();
+    const prnHTML = prn.length ? `<div class="form-section">Cuando lo necesite</div><div class="list">${prn.map(m => P.prnRow(m, true)).join('')}</div>` : '';
     const list = dosesForDate(state.meds, today()).filter(x => !im.has(x.key));
     const due = list.filter(x => at(today(), x.time) <= new Date(now.getTime() + 60 * 60000));
     modal({
       title: 'Marcar dosis', submit: 'Cerrar', cancel: null,
-      body: list.length ? `${due.length > 1 ? `<button type="button" class="btn block" data-all>${icon('check')} Tomar las ${due.length} de ahora</button>` : ''}
+      body: (list.length ? `${due.length > 1 ? `<button type="button" class="btn block" data-all>${icon('check')} Tomar las ${due.length} de ahora</button>` : ''}
         <div class="list">${list.map(d => `<div class="item"><div class="item-body"><div class="item-title row" style="gap:6px;flex-wrap:nowrap">${medSVG(d.med.look, d.med.form, 18)}${esc(d.med.name)}</div>
           <div class="item-sub">${d.time}${doseLabel(d.med) ? ' · ' + esc(doseLabel(d.med)) : ''}${at(today(), d.time) < now ? ' · <span style="color:var(--warn)">Pendiente</span>' : ''}</div></div>
           <button type="button" class="icon-btn" data-k="${d.key}" data-s="skipped" aria-label="Omitir">${icon('skip')}</button>
           <button type="button" class="btn small" data-k="${d.key}" data-s="taken">${icon('check')} Tomada</button></div>`).join('')}</div>`
-        : `<div class="empty">${icon('check')}<div>No tienes dosis pendientes hoy.</div></div>`,
+        : `<div class="empty">${icon('check')}<div>No tienes dosis pendientes hoy.</div></div>`) + prnHTML,
       onOpen: f => f.addEventListener('click', e => {
+        const pr = e.target.closest('[data-prn]');
+        if (pr) { $('#modal').close(); setTimeout(() => P.takePRN(state.meds.find(m => m.id === pr.dataset.prn)), 0); return; }
         const b = e.target.closest('[data-k]'), all = e.target.closest('[data-all]');
         if (!b && !all) return;
         $('#modal').close();
@@ -633,6 +662,7 @@
 
   // Secciones de Inicio: el orden y cuáles se muestran se guardan en Ajustes (se sincroniza)
   const HOME_WIDGETS = {
+    dia: { label: 'Tu día (dosis, presión y agua)', icon: 'check' },
     ahora: { label: 'Ahora (lo que toca en este momento)', icon: 'clock' },
     presion: { label: 'Última presión', icon: 'heart' },
     resumen: { label: 'Resumen (promedios, dosis y próxima cita)', icon: 'trend' },
@@ -644,7 +674,7 @@
   };
   function homeLayout() {
     const order = (state.settings.homeOrder || []).filter(id => HOME_WIDGETS[id]);
-    for (const id of Object.keys(HOME_WIDGETS)) if (!order.includes(id)) id === 'ahora' ? order.unshift(id) : order.push(id); // nuevas al final ("Ahora" arriba)
+    for (const id of Object.keys(HOME_WIDGETS)) if (!order.includes(id)) ['dia', 'ahora'].includes(id) ? order.splice(id === 'dia' ? 0 : order.includes('dia') ? 1 : 0, 0, id) : order.push(id); // nuevas al final ("Ahora" arriba)
     const hidden = new Set(state.settings.homeHidden || []);
     return order.map(id => ({ id, on: !hidden.has(id) }));
   }
@@ -890,10 +920,28 @@
     return { cur, best };
   }
   function medsDayOk(ds) {
-    const now = new Date(), im = intakeMap();
-    const due = dosesForDate(state.meds, ds).filter(d => at(ds, d.time) <= now);
-    if (!due.length) return null;
-    return due.every(d => im.get(d.key)?.status === 'taken');
+    const t = dayTally(ds);
+    return t.length ? t.every(p => p.taken === p.n) : null;
+  }
+  // Dosis que ya tocaban en un día, por medicamento. Si una toma se registró con un horario que después
+  // cambió, cuenta igual: se compara cuántas tocaban con cuántas se tomaron ese día.
+  function dayTally(ds) {
+    const now = new Date(), { map, byDay } = intakeIndex(), per = new Map();
+    for (const d of dosesForDate(state.medsAll, ds)) {
+      const p = per.get(d.med.id) || { med: d.med, keys: new Set(), n: 0, taken: 0, skipped: 0 };
+      p.keys.add(d.key);
+      if (at(ds, d.time) <= now) {
+        const st = map.get(d.key)?.status;
+        p.n++; if (st === 'taken') p.taken++; else if (st === 'skipped') p.skipped++;
+      }
+      per.set(d.med.id, p);
+    }
+    const out = [...per.values()].filter(p => p.n);
+    for (const p of out) {
+      const other = (byDay.get(ds) || []).filter(i => i.medId === p.med.id && i.status === 'taken' && !i.prn && !p.keys.has(i.id)).length;
+      p.taken = Math.min(p.n - p.skipped, p.taken + other);
+    }
+    return out;
   }
   function waterDayOk(ds) {
     const first = state.water[0];
@@ -1002,7 +1050,7 @@
   function periodStats(from, to) {
     const vit = state.vitals.filter(v => v.date >= from && v.date <= to);
     const bp = vit.filter(v => v.sys && v.dia);
-    const ad = state.meds.length ? adherence(from, to) : null;
+    const ad = state.medsAll.length ? adherence(from, to) : null;
     const days = []; for (let ds = from; ds <= to; ds = addDays(ds, 1)) days.push(ds);
     const sum = type => days.reduce((t, x) => t + habitSum(x, type), 0);
     return {
@@ -1041,6 +1089,9 @@
       lines.push(`\nMedicamentos (${w.ad.pct}% de dosis tomadas):`);
       for (const p of w.ad.per) lines.push(`  ${p.med.name} ${doseLabel(p.med)}: ${Math.round(p.taken * 100 / p.scheduled)}%`);
     }
+    const pu = P.prnUse(from, today()), sy = P.symptomSummary(from, today());
+    if (pu.length) { lines.push('\nMedicamentos cuando los necesité:'); for (const x of pu) lines.push(`  ${x.med.name} ${doseLabel(x.med)}: ${x.n} ${x.n === 1 ? 'vez' : 'veces'}`); }
+    if (sy.length) { lines.push('\nSíntomas:'); for (const x of sy) lines.push(`  ${x}`); }
     const ch = medChanges(from);
     if (ch.length) { lines.push('\nCambios en medicamentos:'); for (const c of ch) lines.push(`  ${c.text}`); }
     const labs = state.labs.filter(l => l.date >= from);
@@ -1055,7 +1106,8 @@
   }
   function medChanges(from) {
     const out = [];
-    for (const m of state.meds) {
+    for (const m of state.medsAll) {
+      if (m.deleted && m.deleted >= from) out.push({ date: m.deleted, text: `Dejé de tomar: ${m.name} ${doseLabel(m)} (${fmtDate(m.deleted, { day: 'numeric', month: 'short' })})` });
       if (m.created && m.created >= from) out.push({ date: m.created, text: `Nuevo: ${m.name} ${doseLabel(m)} (${fmtDate(m.created, { day: 'numeric', month: 'short' })})` });
       for (const h of m.history || []) if (h.date >= from) out.push({ date: h.date, text: `${m.name}: ${h.from} → ${h.to} (${fmtDate(h.date, { day: 'numeric', month: 'short' })})` });
     }
@@ -1092,6 +1144,8 @@
         </div>
       </div>
 
+      ${P.insightsCard()}
+
       <div class="card">
         <div class="card-head"><h3>${icon('stethoscope')} Para tu próxima consulta</h3>
           <div class="row" style="gap:6px"><button class="btn ghost small" data-act="summary-pdf">${icon('file')} PDF</button><button class="btn small" data-act="share-consult">${icon('upload')} Compartir</button></div></div>
@@ -1107,6 +1161,8 @@
             <h4 class="sum-h">Medicamentos</h4>
             ${c.ad && c.ad.per.length ? `<div class="small">Tomaste el <b>${c.ad.pct}%</b> de tus dosis${c.ad.scheduled - c.ad.taken ? ` · ${c.ad.scheduled - c.ad.taken} sin tomar` : ''}</div>
               ${c.ad.per.map(p => `<div class="small muted">${esc(p.med.name)}: ${Math.round(p.taken * 100 / p.scheduled)}%</div>`).join('')}` : '<div class="small muted">Sin dosis en este periodo.</div>'}
+            ${(() => { const pu = P.prnUse(from, d); return pu.length ? `<h4 class="sum-h">Cuando los necesité</h4>${pu.map(x => `<div class="small muted">${esc(x.med.name)}: ${x.n} ${x.n === 1 ? 'vez' : 'veces'}</div>`).join('')}` : ''; })()}
+            ${(() => { const sy = P.symptomSummary(from, d); return sy.length ? `<h4 class="sum-h">Síntomas</h4>${sy.map(x => `<div class="small muted">${esc(x)}</div>`).join('')}` : ''; })()}
             ${ch.length ? `<h4 class="sum-h">Cambios en medicamentos</h4>${ch.map(x => `<div class="small muted">${esc(x.text)}</div>`).join('')}` : ''}
             ${labs.length ? `<h4 class="sum-h">Análisis</h4>${labs.map(l => { const out = (l.items || []).filter(it => ['high', 'low'].includes(labFlag(it))); return `<div class="small muted">${fmtDate(l.date, { day: 'numeric', month: 'short' })}: ${out.length ? out.map(it => esc(it.name) + ' ' + esc(it.value)).join(', ') + ' fuera de rango' : 'todo en rango'}</div>`; }).join('')}` : ''}
           </div>
@@ -1198,7 +1254,8 @@
     return `
     <div class="stack-v">
       <div class="row between"><div class="seg">${seg}</div>
-        <button class="btn hide-mobile" data-act="new-vital">${icon('plus')} Nuevo registro</button></div>
+        <div class="row" style="gap:8px"><button class="btn outline small" data-act="guided-bp">${icon('clock')} Medición guiada</button>
+        <button class="btn hide-mobile" data-act="new-vital">${icon('plus')} Nuevo registro</button></div></div>
       <div class="card"><div class="card-head"><h3>${icon('activity')} Presión y pulso</h3>
           <button class="btn ghost small" data-act="bp-goal">${icon('settings')} ${state.settings.bpGoal ? `Meta ${state.settings.bpGoal.sys}/${state.settings.bpGoal.dia}` : 'Mi meta'}</button></div>
         ${goalStat(list)}
@@ -1206,6 +1263,7 @@
         <div class="small muted">Toca un punto para ver el detalle. Franja verde: sistólica normal (90–120)${state.settings.bpGoal ? '; líneas punteadas: tu meta' : ''}.</div></div>
       ${calendarCard()}
       <div class="grid cols-2">${dayPartCard(list)}${triggersCard(list)}</div>
+      ${P.symptomsCard()}
       <div class="card">
         <div class="card-head"><h3>${icon('list')} Registros <span class="chip">${list.length}</span></h3></div>
         ${list.length ? `<div class="list">${list.map(vitalItem).join('')}</div>` : emptyState('heart', 'No hay registros en este periodo', `<button class="btn ghost small" style="margin-top:10px" data-act="new-vital">${icon('plus')} Registrar toma</button>`)}
@@ -1467,7 +1525,7 @@
     await MS.markTaken(key, status);
     await load(); render();
     const [medId, , t] = key.split('|');
-    const med = state.meds.find(m => m.id === medId);
+    const med = state.medsAll.find(m => m.id === medId);
     toast(`${med ? med.name : 'Dosis'} ${t}: ${status === 'taken' ? 'tomada' : 'omitida'}`, status === 'taken' ? 'check' : 'skip', {
       label: 'Deshacer',
       fn: async () => { await DB.del('intakes', key); await load(); render(); }
@@ -1480,7 +1538,7 @@
     const it = state.intakes.find(i => i.id === key);
     if (!it) return;
     const [medId, ds, t] = key.split('|');
-    const med = state.meds.find(m => m.id === medId);
+    const med = state.medsAll.find(m => m.id === medId);
     const atD = it.at ? new Date(it.at) : at(ds, t);
     const realTime = dateKey(atD) === ds ? timeKey(atD) : t;
     modal({
@@ -1523,18 +1581,14 @@
   }
 
   function adherence(from, to) {
-    const im = intakeMap(), now = new Date();
     let scheduled = 0, taken = 0, skipped = 0;
     const per = new Map();
     for (let ds = from; ds <= to && ds <= today(); ds = addDays(ds, 1)) {
-      for (const d of dosesForDate(state.meds, ds)) {
-        if (at(ds, d.time) > now) continue;
-        scheduled++;
-        const p = per.get(d.med.id) || { med: d.med, scheduled: 0, taken: 0 };
-        p.scheduled++;
-        const st = im.get(d.key)?.status;
-        if (st === 'taken') { taken++; p.taken++; } else if (st === 'skipped') skipped++;
-        per.set(d.med.id, p);
+      for (const t of dayTally(ds)) {
+        const p = per.get(t.med.id) || { med: t.med, scheduled: 0, taken: 0 };
+        p.scheduled += t.n; p.taken += t.taken;
+        scheduled += t.n; taken += t.taken; skipped += t.skipped;
+        per.set(t.med.id, p);
       }
     }
     return { scheduled, taken, skipped, pct: scheduled ? Math.round(taken * 100 / scheduled) : null, per: [...per.values()] };
@@ -1568,6 +1622,7 @@
             : emptyState('trend', 'Aún no hay dosis para calcular')}
         </div>
       </div>
+      ${P.prnCard()}
       <div class="card">
         <div class="card-head"><h3>${icon('pill')} Mis medicamentos</h3>
           <div class="row">${state.meds.length ? `<button class="btn outline small" data-act="meds-ics" title="Crea eventos repetitivos con alarma en el calendario de tu teléfono">${icon('calPlus')}<span class="hide-mobile">Añadir a calendario</span></button>` : ''}
@@ -1587,6 +1642,7 @@
               <button class="icon-btn danger" data-act="del-med" data-id="${m.id}" aria-label="Eliminar">${icon('trash')}</button></div>
           </div>`).join('')}</div>`
           : emptyState('pill', 'No has agregado medicamentos', `<button class="btn ghost small" style="margin-top:10px" data-act="new-med">${icon('plus')} Agregar medicamento</button>`)}
+        ${P.oldMeds().length ? `<button class="link-btn small" style="margin-top:10px" data-act="med-archived">Medicamentos anteriores (${P.oldMeds().length})</button>` : ''}
       </div>
     </div>`;
   }
@@ -1661,7 +1717,7 @@
   const unitWord = (m, n) => { const P = PRESENTATIONS[m.form]; return P ? (n === 1 ? P.u1 : P.u2) : 'unidades'; };
   function stockLine(m) {
     const st = MS.medStock(m, state.intakes);
-    if (!st) return m.active !== false ? `<button class="link-btn small" data-act="med-refill" data-id="${m.id}">${icon('plus')} Registrar cuántas tienes</button>` : '';
+    if (!st) return m.active !== false ? `<button class="link-btn small stock-link" data-act="med-refill" data-id="${m.id}">${icon('plus')} Registrar cuántas tienes</button>` : '';
     const color = st.low ? 'var(--danger)' : 'var(--muted)';
     return `<div class="item-sub row" style="gap:8px;color:${color}">${st.low ? icon('alert') : ''}Quedan ${String(st.left).replace('.', ',')} ${unitWord(m, st.left)}${st.days != null ? ` · ~${st.days} día${st.days === 1 ? '' : 's'}` : ''}
       <button class="link-btn small" data-act="med-refill" data-id="${m.id}">Resurtí</button></div>`;
@@ -1714,7 +1770,7 @@
     const legacy = !m.form && !m.strength && !m.qty ? parseLegacyDose(m.dose) : {};
     const stock0 = m.id ? MS.medStock(m, state.intakes) : null;
     const v = Object.assign({}, m, legacy);
-    const mode = MS.isInterval(m) ? 'interval' : m.id ? 'times' : 'interval';
+    const mode = MS.isPRN(m) ? 'prn' : MS.isInterval(m) ? 'interval' : m.id ? 'times' : 'interval';
     const days = v.days && v.days.length ? v.days : [0, 1, 2, 3, 4, 5, 6];
     const order = [1, 2, 3, 4, 5, 6, 0];
     const durDays = v.start && v.end ? Math.round((at(v.end) - at(v.start)) / 86400000) + 1 : '';
@@ -1739,9 +1795,15 @@
         ${m.id && m.dose && !m.form && !legacy.strength && !legacy.form ? `<div class="small muted">Dosis registrada anteriormente: <b>${esc(m.dose)}</b></div>` : ''}
 
         <div class="field"><span>Frecuencia</span>
-          <div class="seg" style="width:100%"><button type="button" data-mode="interval" class="${mode === 'interval' ? 'active' : ''}" style="flex:1">Cada X horas</button>
-          <button type="button" data-mode="times" class="${mode === 'times' ? 'active' : ''}" style="flex:1">Horarios fijos</button></div>
+          <div class="seg" style="width:100%"><button type="button" data-mode="interval" class="${mode === 'interval' ? 'active' : ''}" style="flex:1">Cada X h</button>
+          <button type="button" data-mode="times" class="${mode === 'times' ? 'active' : ''}" style="flex:1">Horarios</button>
+          <button type="button" data-mode="prn" class="${mode === 'prn' ? 'active' : ''}" style="flex:1">Si lo necesito</button></div>
           <input type="hidden" name="mode" value="${mode}"></div>
+        <div data-block="prn" ${mode === 'prn' ? '' : 'hidden'}>
+          <div class="fields"><label class="field"><span>Espera mínima (horas)</span><input type="number" name="prnHours" inputmode="numeric" min="0" max="168" placeholder="Ej. 8" value="${esc(v.prnHours || '')}"></label>
+          <label class="field"><span>Máximo en 24 h</span><input type="number" name="prnMax" inputmode="numeric" min="0" max="24" placeholder="Ej. 3" value="${esc(v.prnMax || '')}"></label></div>
+          <div class="small muted" style="margin-top:6px">Sin recordatorios. Usa los límites de tu receta: Latidia te avisa si es muy pronto.</div>
+        </div>
         <div data-block="interval" ${mode === 'interval' ? '' : 'hidden'}>
           <label class="field"><span>Tomar</span><select name="every">${everyOpts.map(([h, l]) => `<option value="${h}" ${Number(v.every || 8) === h ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         </div>
@@ -1853,6 +1915,7 @@
             total = `<div class="small" style="margin-top:8px">Total del tratamiento: <b>${n} toma${n === 1 ? '' : 's'}</b> · termina el ${fmtDate(d.end, { day: 'numeric', month: 'long' })}</div>`;
           }
           const lbl = doseLabel(d);
+          $('#medPreview').hidden = d.mode === 'prn';
           $('#medPreview').innerHTML = `<div class="small muted" style="margin-bottom:6px">${lbl ? `Cada toma: <b style="color:var(--text)">${esc(lbl)}</b> · ` : ''}Próximas tomas:</div>
             ${next.length ? `<div class="row" style="gap:6px">${next.map(x => `<span class="chip">${relDay(x.date)} ${x.time}</span>`).join('')}</div>` : '<div class="small muted">Sin tomas próximas con esta configuración.</div>'}${total}`;
         };
@@ -1889,6 +1952,7 @@
         if (modeV === 'times' && !dsel.length) { toast('Selecciona al menos un día'); return false; }
         if (modeV === 'interval' && !f.firstTime.value) { toast('Indica la hora de la primera toma'); return false; }
         if (f.end.value && f.end.value < f.start.value) { toast('La fecha final es anterior al inicio'); return false; }
+        if (modeV === 'prn' && ![f.prnHours.value, f.prnMax.value].every(x => x === '' || +x >= 0)) { toast('Revisa los límites'); return false; }
         // Se conservan todos los campos existentes del medicamento (compatibilidad con datos ya guardados)
         const med = Object.assign({}, m, {
           id: m.id || uid(), name: f.name.value.trim(), form: f.form.value,
@@ -1898,6 +1962,9 @@
           start: f.start.value, end: f.end.value, notes: f.notes.value.trim(), active: f.active.checked
         });
         delete med.libEntry;
+        med.prnHours = modeV === 'prn' ? +f.prnHours.value || null : null;
+        med.prnMax = modeV === 'prn' ? +f.prnMax.value || null : null;
+        if (m.id) med.versions = MS.nextVersions(m, med, today()); // los días pasados conservan su horario
         if (med.form) med.look = readLook(f); else delete med.look;
         med.dose = doseLabel(Object.assign({}, med, { dose: m.dose || '' }));
         // Inventario: solo se reinicia el conteo si cambiaste la cantidad
@@ -2002,10 +2069,15 @@
         <label class="field"><span>¿Qué te indicó el médico?</span><textarea name="outcome" rows="4" placeholder="Ej. subir losartán a 100 mg, análisis en 3 meses, bajar la sal…">${esc(a.outcome)}</textarea></label>
         ${qs.length ? `<div class="field"><span>Preguntas que llevabas (marca las que ya resolviste)</span>
           <div class="stack-v" style="gap:6px">${qs.map(q => `<label class="check"><input type="checkbox" name="q" value="${q.id}" checked> ${esc(q.text)}</label>`).join('')}</div></div>` : ''}
+        ${a.done ? '' : `<div class="form-section">Próxima cita (opcional)</div><div class="fields"><label class="field"><span>Fecha</span><input type="date" name="nextDate" min="${today()}"></label>
+          <label class="field"><span>Hora</span><input type="time" name="nextTime" value="${esc(a.time || '09:00')}"></label></div>`}
         <p class="small muted" style="margin:0">Si te cambiaron un medicamento, edítalo en <b>Medicamentos</b>: el cambio queda guardado en tu historial.</p>`,
       onSubmit: async f => {
-        a.done = true; a.outcome = f.outcome.value.trim(); a.doneAt = today();
+        const nextDate = f.nextDate && f.nextDate.value;
+        a.outcome = f.outcome.value.trim();
+        if (!a.done) { a.done = true; a.doneAt = today(); }
         await DB.put('appts', a);
+        if (nextDate) await DB.put('appts', { id: uid(), type: a.type, title: a.title, doctor: a.doctor || '', place: a.place || '', date: nextDate, time: f.nextTime.value || a.time || '', remind: a.remind ?? 60, remindDayBefore: a.remindDayBefore !== false, notes: '' });
         const solved = new Set($$('input[name="q"]:checked', f).map(i => i.value));
         if (solved.size) {
           state.settings.questions = (state.settings.questions || []).map(q => solved.has(q.id) ? Object.assign({}, q, { done: true, answeredAt: today() }) : q);
@@ -2134,7 +2206,7 @@
     const presets = [['7', '7 días'], ['30', '30 días'], ['90', '3 meses'], ['month', 'Este mes'], ['prev', 'Mes anterior']];
     const catDefs = [['normal', 'Normal', 'var(--bp-normal)'], ['elev', 'Elevada', 'var(--bp-elev)'], ['h1', 'HTA grado 1', 'var(--bp-h1)'],
       ['h2', 'HTA grado 2', 'var(--bp-h2)'], ['crisis', 'Crisis', 'var(--bp-crisis)'], ['low', 'Baja', 'var(--bp-low)']];
-    const ad = r.meds && state.meds.length ? adherence(r.from, r.to) : null;
+    const ad = r.meds && state.medsAll.length ? adherence(r.from, r.to) : null;
     const avgCat = bp.length ? bpCategory(avg(bp.map(v => v.sys)), avg(bp.map(v => v.dia))) : null;
 
     return `
@@ -2189,6 +2261,8 @@
           <div class="table-wrap"><table><thead><tr><th>Medicamento</th><th>Dosis</th><th>Horarios</th><th>Tomadas</th><th>Adherencia</th></tr></thead><tbody>
           ${ad.per.map(p => `<tr><td>${esc(p.med.name)}</td><td>${esc(doseLabel(p.med))}</td><td>${esc(schedLabel(p.med))}</td><td class="num">${p.taken}/${p.scheduled}</td><td class="num">${Math.round(p.taken * 100 / p.scheduled)}%</td></tr>`).join('')}
           </tbody></table></div></div>` : ''}
+        ${(() => { const pu = r.meds ? P.prnUse(r.from, r.to) : []; return pu.length ? `<div class="card"><div class="card-head"><h3>${icon('clock')} Medicamentos cuando los necesitó</h3></div>
+          <div class="table-wrap"><table><thead><tr><th>Medicamento</th><th>Dosis</th><th>Tomas</th><th>Días</th></tr></thead><tbody>${pu.map(x => `<tr><td>${esc(x.med.name)}</td><td>${esc(doseLabel(x.med))}</td><td class="num">${x.n}</td><td class="num">${x.days}</td></tr>`).join('')}</tbody></table></div></div>` : ''; })()}
         <div class="card"><div class="card-head"><h3>${icon('list')} Detalle de tomas</h3></div>
           <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Hora</th><th>Presión</th><th>Pulso</th><th>Clasificación</th><th>Otros</th><th>Notas</th></tr></thead><tbody>
           ${list.map(v => { const c = bpCategory(v.sys, v.dia); return `<tr>
@@ -2232,7 +2306,7 @@
     const r = state.report, s = state.settings;
     const { list, bp, pul, cats, periods } = reportData();
     const mm = (arr, k) => arr.length ? `${Math.min(...arr.map(v => v[k]))} - ${Math.max(...arr.map(v => v[k]))}` : '';
-    const ad = r.meds && state.meds.length ? adherence(r.from, r.to) : null;
+    const ad = r.meds && state.medsAll.length ? adherence(r.from, r.to) : null;
     const long = ds => fmtDate(ds, { day: 'numeric', month: 'long', year: 'numeric' });
     return {
       title: 'Reporte de presión arterial y frecuencia cardiaca',
@@ -2256,6 +2330,8 @@
       adherence: ad && ad.scheduled ? ad : null,
       meds: ad ? ad.per.map(p => ({ name: p.med.name, dose: doseLabel(p.med),
         schedule: schedLabel(p.med), taken: p.taken, scheduled: p.scheduled, pct: Math.round(p.taken * 100 / p.scheduled) })) : [],
+      prn: r.meds ? P.prnUse(r.from, r.to).map(x => ({ name: x.med.name, dose: doseLabel(x.med), n: x.n, days: x.days, last: long(x.last) })) : [],
+      style: s.uiStyle || 'classic', accent: P.accentRGB(),
       labs: r.labs !== false ? labsInRange(r).slice().reverse().map(l => ({
         title: [cap(fmtDate(l.date, { day: 'numeric', month: 'long', year: 'numeric' })), l.lab, l.folio && 'Folio ' + l.folio].filter(Boolean).join(' · '),
         items: (l.items || []).map(it => ({ name: it.name, value: it.value, unit: it.unit || '', ref: refLabel(it), flag: labFlag(it) }))
@@ -2727,6 +2803,7 @@
           ${sw('notifyWater', 'Tomar agua', 'Si vas atrasado con tu meta (ajústalo en Inicio → Agua)', 'droplet')}
           ${sw('notifyStock', 'Medicamento por acabarse', 'Aviso a las 10:00 cuando te alcance para pocos días', 'pill')}
           ${sw('weeklySummary', 'Resumen semanal', 'Domingo a las 19:00', 'chat')}
+          ${sw('badge', 'Número en el ícono', 'Dosis pendientes de hoy sobre el ícono de la app', 'grid')}
           <div class="field" style="padding:4px 0 12px"><span>Horarios para medir la presión</span><div id="bpTimes">${timesEditor(s.bpTimes || [], 'bpTimes')}</div></div>
           ${pushCard()}
           <button class="btn outline block" data-act="test-notif" ${ns.ok ? '' : 'disabled'} style="margin-top:8px">${icon('bell')} Enviar notificación de prueba (este dispositivo)</button>
@@ -2743,21 +2820,26 @@
         <div class="card">
           <div class="card-head"><h3>${icon('sun')} Apariencia</h3></div>
           <div class="seg">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Oscuro']].map(([v, l]) => `<button data-act="theme" data-v="${v}" class="${theme === v ? 'active' : ''}">${l}</button>`).join('')}</div>
+          ${P.accentPicker()}
           <div class="small muted" style="margin:14px 0 6px">Estilo</div>
           <div class="style-pick">${[['classic', 'Clásico', 'Tarjetas con borde y sombra suave'], ['neu', 'Neumórfico', 'Relieve suave, botones que se hunden']].map(([v, l, d]) => `<button type="button" data-act="ui-style" data-v="${v}" class="style-opt ${(s.uiStyle || 'classic') === v ? 'active' : ''}">
             <span class="style-demo ${v}"><i></i><b></b></span><span><b>${l}</b><small>${d}</small></span></button>`).join('')}</div>
           <div class="small muted" style="margin:14px 0 6px">Tamaño del texto</div>
           <div class="seg">${[['normal', 'Normal'], ['grande', 'Grande'], ['muy', 'Muy grande']].map(([v, l]) => `<button data-act="text-size" data-v="${v}" class="${(s.textSize || 'normal') === v ? 'active' : ''}">${l}</button>`).join('')}</div>
-          <button class="btn ghost small" data-act="onboarding" style="margin-top:14px">${icon('info')} Ver la guía de bienvenida</button>
+          <button class="btn ghost small" data-act="onboarding" style="margin-top:14px">${icon('info')} Guía de bienvenida</button>
+          <button class="btn ghost small" data-act="news" style="margin-top:14px">${icon('bell')} Novedades</button>
         </div>
+        ${P.privacyCard()}
         <div class="card">
           <div class="card-head"><h3>${icon('file')} Datos y respaldo</h3></div>
           <p class="small muted" style="margin-top:0">${Cloud.user ? 'Tus datos se guardan en tu cuenta y se sincronizan en todos tus dispositivos. También puedes descargar una copia en archivo.' : 'Tus datos se guardan solo en este dispositivo. Haz respaldos periódicos para no perderlos o para pasarlos a otro equipo.'}</p>
+          ${P.backupNote()}
           <div class="row">
             <button class="btn outline" data-act="backup">${icon('download')} Exportar respaldo</button>
             <label class="btn outline">${icon('upload')} Importar<input type="file" accept="application/json,.json" id="importFile" hidden></label>
           </div>
-          <div class="row" style="margin-top:10px"><button class="btn ghost small" data-act="demo">Cargar datos de ejemplo</button>
+          <div class="row" style="margin-top:10px"><button class="btn ghost small" data-act="copies">${icon('clock')} Copias automáticas</button>
+            <button class="btn ghost small" data-act="demo">Cargar datos de ejemplo</button>
             <button class="btn ghost small" style="color:var(--danger)" data-act="wipe">${icon('trash')} Borrar todo</button></div>
         </div>
         <div class="card small muted">
@@ -2777,6 +2859,8 @@
       try {
         const data = JSON.parse(await file.text());
         if (!(await confirmDlg('Importar respaldo', 'Esto reemplazará los datos actuales por los del archivo. ¿Continuar?', 'Importar'))) return;
+        if (!data || data.app !== 'medicsoft') throw new Error('el archivo no es un respaldo de Latidia');
+        await DB.snapshot('import');
         await DB.importAll(data); await load(); render(); toast('Respaldo importado', 'check');
       } catch (err) { toast('No se pudo importar: ' + err.message); }
       e.target.value = '';
@@ -2820,7 +2904,7 @@
     'new-vital': () => vitalForm(),
     'edit-vital': el => vitalForm(state.vitals.find(v => v.id === el.dataset.id)),
     'del-vital': async el => {
-      if (await confirmDlg('Eliminar registro', '¿Eliminar este registro de signos vitales?')) { await DB.del('vitals', el.dataset.id); await load(); render(); toast('Eliminado'); }
+      await P.removeItem('vitals', state.vitals.find(v => v.id === el.dataset.id), 'Registro eliminado');
     },
     vrange: el => { state.vitalsRange = +el.dataset.v; render(); },
 
@@ -2830,8 +2914,7 @@
     'med-refill': el => refillForm(state.meds.find(m => m.id === el.dataset.id)),
     adrange: el => { state.adRange = +el.dataset.v; render(); },
     'del-med': async el => {
-      const m = state.meds.find(x => x.id === el.dataset.id);
-      if (await confirmDlg('Eliminar medicamento', `¿Eliminar <b>${esc(m.name)}</b>? El historial de tomas se conserva.`)) { await DB.del('meds', m.id); await load(); render(); toast('Eliminado'); }
+      await P.archiveMed(state.meds.find(x => x.id === el.dataset.id));
     },
     medday: el => { state.medDay = addDays(state.medDay, +el.dataset.v); render(); },
     dose: async el => {
@@ -2842,7 +2925,7 @@
     'dose-skip': el => markDose(el.dataset.key, 'skipped'),
     'meds-today': () => { state.medDay = today(); location.hash = '#/medicamentos'; },
     'meds-ics': () => {
-      const active = state.meds.filter(m => m.active !== false);
+      const active = state.meds.filter(m => m.active !== false && !MS.isPRN(m));
       download('medicamentos-latidia.ics', icsWrap(active.flatMap(medEvents)), 'text/calendar');
       toast('Abre el archivo para añadir las alarmas a tu calendario');
     },
@@ -2850,7 +2933,7 @@
     'new-appt': el => apptForm(null, el.dataset.d || state.calSel),
     'edit-appt': el => apptForm(state.appts.find(a => a.id === el.dataset.id)),
     'del-appt': async el => {
-      if (await confirmDlg('Eliminar evento', '¿Eliminar esta cita o examen?')) { await DB.del('appts', el.dataset.id); await load(); render(); toast('Eliminado'); }
+      await P.removeItem('appts', state.appts.find(a => a.id === el.dataset.id), 'Evento eliminado');
     },
     'appt-done': async el => {
       const a = state.appts.find(x => x.id === el.dataset.id);
@@ -2868,7 +2951,7 @@
     'lab-del': async el => {
       const l = state.labs.find(x => x.id === el.dataset.id);
       if (await confirmDlg('Eliminar análisis', `¿Eliminar el análisis del ${fmtDate(l.date, { day: 'numeric', month: 'long', year: 'numeric' })} con ${(l.items || []).length} resultados?`)) {
-        await DB.del('labs', l.id); await load(); render(); toast('Análisis eliminado');
+        await P.removeItem('labs', l, 'Análisis eliminado');
       }
     },
     'lab-param': el => labParamView(el.dataset.k),
@@ -2893,7 +2976,7 @@
       el.disabled = true; el.innerHTML = 'Generando…';
       try {
         await ReportPDF.load();
-        const blob = ReportPDF.build(Object.assign(pdfData(), { style: state.settings.uiStyle || 'classic' }));
+        const blob = ReportPDF.build(pdfData());
         const nm = (state.settings.name || 'paciente').normalize('NFD').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '');
         await deliverFile(blob, `Reporte-presion_${nm}_${state.report.from}_a_${state.report.to}.pdf`, 'Reporte de presión arterial');
       } catch (e) { console.error(e); toast(e.message || 'No se pudo generar el PDF'); }
@@ -2939,7 +3022,18 @@
     'habit-goals': () => habitGoalsForm(),
     'share-week': () => shareText('Mi semana en Latidia', summaryText('week')),
     'share-consult': () => shareText('Resumen para mi consulta', summaryText('consult')),
-    'summary-pdf': () => { state.report = { preset: '', from: summarySince(), to: today(), meds: true, labs: true }; location.hash = '#/reportes'; },
+    'summary-pdf': async el => {
+      const label = el.innerHTML, keep = state.report, from = summarySince(), lc = lastConsult();
+      el.disabled = true; el.innerHTML = 'Generando…';
+      try {
+        await ReportPDF.load();
+        state.report = { preset: '', from, to: today(), meds: true, labs: true };
+        const data = Object.assign(pdfData(), { title: 'Resumen para consulta médica', consult: {
+          questions: (state.settings.questions || []).filter(q => !q.done).map(q => q.text), symptoms: P.symptomSummary(from, today()),
+          changes: medChanges(from).map(x => x.text.replace(/→/g, '->')), last: lc && lc.outcome ? `${fmtDate(lc.date, { day: 'numeric', month: 'long', year: 'numeric' })}: ${lc.outcome}` : '' } });
+        await deliverFile(ReportPDF.build(data), `Resumen-consulta_${today()}.pdf`, 'Resumen para consulta');
+      } finally { state.report = keep; el.disabled = false; el.innerHTML = label; }
+    },
     'q-done': async el => {
       state.settings.questions = (state.settings.questions || []).map(q => q.id === el.dataset.id ? Object.assign({}, q, { done: true, answeredAt: today() }) : q);
       await saveSettings(); render();
@@ -2962,19 +3056,33 @@
     logout: async () => {
       if (!(await confirmDlg('Cerrar sesión', 'Tus datos seguirán guardados en tu cuenta. En este dispositivo se borrará la copia local y dejarás de recibir recordatorios hasta que vuelvas a iniciar sesión.', 'Cerrar sesión'))) return;
       await pushUnsubscribe();
+      P.clearPin();
       await Cloud.signOut();
     },
-    backup: async () => download(`respaldo-latidia-${today()}.json`, JSON.stringify(await DB.exportAll(), null, 1), 'application/json'),
+    backup: async () => {
+      await deliverFile(new Blob([JSON.stringify(await DB.exportAll(), null, 1)], { type: 'application/json' }), `respaldo-latidia-${today()}.json`, 'Respaldo de Latidia');
+      try { localStorage.setItem('ms-backup', Date.now()); } catch (_) {}
+      render();
+    },
     demo: async () => {
       if (!(await confirmDlg('Datos de ejemplo', 'Se agregarán 30 días de lecturas, 2 medicamentos y 2 citas de ejemplo a tus datos.', 'Agregar'))) return;
       await loadDemo(); await load(); render(); toast('Datos de ejemplo cargados', 'check');
     },
     wipe: async () => {
-      if (!(await confirmDlg('Borrar todo', `Se eliminarán <b>todos</b> tus registros, medicamentos, citas y ajustes ${Cloud.user ? 'de tu cuenta y de <b>todos tus dispositivos</b>' : 'de este dispositivo'}. Esta acción no se puede deshacer.`, 'Borrar todo'))) return;
-      for (const s of ['vitals', 'meds', 'intakes', 'appts', 'labs', 'kv']) await DB.clear(s);
+      if (!(await confirmDlg('Borrar todo', `Se eliminarán <b>todos</b> tus registros, medicamentos, citas y ajustes ${Cloud.user ? 'de tu cuenta y de <b>todos tus dispositivos</b>' : 'de este dispositivo'}. Guardo una copia en este dispositivo por si te arrepientes (Ajustes → Copias automáticas); se borra al cerrar sesión.`, 'Borrar todo'))) return;
+      await DB.snapshot('wipe');
+      for (const s of ['vitals', 'meds', 'intakes', 'appts', 'labs', 'water', 'habits']) await DB.clear(s);
+      await DB.del('kv', 'settings');
       await load(); render(); toast('Datos eliminados');
     }
   };
+
+  P = LatidiaPlus({
+    state, DB, $, $$, esc, icon, modal, toast, confirmDlg, today, addDays, at, uid, dateKey, timeKey, fmtDate, cap, relDay, avg, haptic, saveSettings, emptyState,
+    load, render, ROUTES, dosesForDate, intakeMap, medsDayOk, waterGoal, waterSum, liters, doseLabel, medIc, isPRN: MS.isPRN,
+    vitalForm, medForm, apptForm, labView, fichaForm, pushUnsubscribe: () => pushUnsubscribe(), isStarted: () => started && !!(Cloud.user || !Cloud.configured), get LOGO() { return LOGO; }
+  });
+  Object.assign(actions, P.actions);
 
   document.addEventListener('click', e => {
     const el = e.target.closest('[data-act]');
@@ -3009,6 +3117,8 @@
   };
   function updateHeaderButtons() {
     $('#themeBtn').innerHTML = icon(isDark() ? 'sun' : 'moon');
+    $('#searchBtn').innerHTML = icon('search');
+    MS.updateBadge();
     const on = typeof Notification !== 'undefined' && Notification.permission === 'granted' && state.settings.notify !== false;
     const pending = pendingDoses().length;
     $('#bellBtn').innerHTML = icon('bell') + (pending ? `<span class="badge">${pending > 9 ? '9+' : pending}</span>` : '');
@@ -3023,6 +3133,7 @@
   }
   $('#themeBtn').onclick = () => setTheme(isDark() ? 'light' : 'dark');
   $('#bellBtn').onclick = () => openNotifCenter();
+  $('#searchBtn').onclick = () => P.search();
   $('#installBtn').onclick = () => actions.install();
   $('#accountBtn').onclick = () => { location.hash = '#/ajustes'; };
 
@@ -3388,7 +3499,8 @@
       setTimeout(() => { if (state.loading) { state.loading = false; render(); maybeOnboard(); } }, 5000);
     }
     render();
-    if (!state.loading) maybeOnboard();
+    if (!state.loading) { await maybeOnboard(); P.maybeNews(empty); }
+    if (!empty) P.autoCopy();
     checkReminders();
     if (!started) {
       started = true;
@@ -3409,7 +3521,7 @@
   window.addEventListener('auth-changed', e => {
     if (e.detail) { startApp(); return; }
     if ($('#modal').open) $('#modal').close();
-    Object.assign(state, { vitals: [], meds: [], intakes: [], appts: [] });
+    Object.assign(state, { settings: {}, vitals: [], meds: [], medsAll: [], intakes: [], appts: [], labs: [], water: [], habits: [] });
     renderAuth('login');
   });
 
@@ -3437,7 +3549,7 @@
     splash.innerHTML = `<span class="brand-logo">${LOGO}</span>`;
     document.body.appendChild(splash);
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('sw.js').then(reg => {
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
         state.reg = reg;
         navigator.serviceWorker.addEventListener('message', e => {
           if (e.data && e.data.type === 'data-changed') { if (Cloud.flushOutbox) Cloud.flushOutbox(); refreshSoon(); }
@@ -3459,6 +3571,7 @@
       });
     }
     await Cloud.ready;
+    if (P.hasPin() && (Cloud.user || !Cloud.configured)) await P.lock();
     splash.remove();
     if (Cloud.configured && Cloud.failed) renderCloudError();
     else if (Cloud.configured && !Cloud.user) renderAuth('login');

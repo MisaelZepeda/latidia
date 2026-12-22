@@ -19,6 +19,7 @@
   "shortcuts": [
     { "name": "Registrar presión", "short_name": "Presión", "url": "./#/signos?nuevo=1", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Medicamentos de hoy", "short_name": "Medicinas", "url": "./#/medicamentos", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Registrar agua", "short_name": "Agua", "url": "./#/inicio?q=agua", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Agenda", "url": "./#/agenda", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Reportes", "url": "./#/reportes", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
   ]

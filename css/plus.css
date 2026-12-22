@@ -1,0 +1,91 @@
+/* Colores de la app, anillos, PIN, guía de medición y ajustes finos (se carga al final) */
+:root { --h1: #1d4ed8; --h2: #0277b5; --ring-track: color-mix(in srgb, var(--muted) 20%, transparent); }
+:root[data-accent="turquesa"] { --primary: #0f766e; --primary-2: #2dd4bf; --primary-soft: #ccfbf1; --h1: #0f766e; --h2: #0e7490; }
+@media (prefers-color-scheme: dark) { :root[data-accent="turquesa"]:not([data-theme="light"]) { --primary: #2dd4bf; --primary-2: #2dd4bf; --primary-soft: #103a37; --on-primary: #032421; } }
+:root[data-accent="turquesa"][data-theme="dark"] { --primary: #2dd4bf; --primary-2: #2dd4bf; --primary-soft: #103a37; --on-primary: #032421; }
+:root[data-accent="verde"] { --primary: #047857; --primary-2: #34d399; --primary-soft: #d1fae5; --h1: #047857; --h2: #0f766e; }
+@media (prefers-color-scheme: dark) { :root[data-accent="verde"]:not([data-theme="light"]) { --primary: #34d399; --primary-2: #34d399; --primary-soft: #0f3a2e; --on-primary: #04241a; } }
+:root[data-accent="verde"][data-theme="dark"] { --primary: #34d399; --primary-2: #34d399; --primary-soft: #0f3a2e; --on-primary: #04241a; }
+:root[data-accent="morado"] { --primary: #6d28d9; --primary-2: #c084fc; --primary-soft: #ede9fe; --h1: #6d28d9; --h2: #9333ea; }
+@media (prefers-color-scheme: dark) { :root[data-accent="morado"]:not([data-theme="light"]) { --primary: #a78bfa; --primary-2: #a78bfa; --primary-soft: #2e2350; --on-primary: #1c1038; } }
+:root[data-accent="morado"][data-theme="dark"] { --primary: #a78bfa; --primary-2: #a78bfa; --primary-soft: #2e2350; --on-primary: #1c1038; }
+:root[data-accent="rosa"] { --primary: #be185d; --primary-2: #f472b6; --primary-soft: #fce7f3; --h1: #be185d; --h2: #db2777; }
+@media (prefers-color-scheme: dark) { :root[data-accent="rosa"]:not([data-theme="light"]) { --primary: #f472b6; --primary-2: #f472b6; --primary-soft: #4a1733; --on-primary: #3a0a22; } }
+:root[data-accent="rosa"][data-theme="dark"] { --primary: #f472b6; --primary-2: #f472b6; --primary-soft: #4a1733; --on-primary: #3a0a22; }
+:root[data-accent="naranja"] { --primary: #c2410c; --primary-2: #fb923c; --primary-soft: #ffedd5; --h1: #c2410c; --h2: #c2571a; }
+@media (prefers-color-scheme: dark) { :root[data-accent="naranja"]:not([data-theme="light"]) { --primary: #fb923c; --primary-2: #fb923c; --primary-soft: #46230f; --on-primary: #2c1204; } }
+:root[data-accent="naranja"][data-theme="dark"] { --primary: #fb923c; --primary-2: #fb923c; --primary-soft: #46230f; --on-primary: #2c1204; }
+
+/* Texto blanco legible en claro y oscuro */
+.hero, [data-style="neu"] .hero { background: linear-gradient(135deg, var(--h1), var(--h2)); }
+.fab { box-shadow: 0 6px 20px color-mix(in srgb, var(--primary) 35%, transparent); }
+.accent { width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--c); cursor: pointer; }
+.accent.on { outline: 3px solid var(--c); outline-offset: 3px; }
+.swatches:has(.accent) { gap: 14px; padding: 4px; }
+
+/* Tu día */
+.day-card { padding: 16px 10px; }
+.rings { display: flex; justify-content: space-around; gap: 6px; }
+.ring { display: flex; flex-direction: column; align-items: center; min-width: 0; text-align: center; }
+.ring-g { position: relative; width: 76px; height: 76px; margin-bottom: 6px; }
+.ring-g svg:first-child { width: 100%; height: 100%; display: block; }
+.ring-g span { position: absolute; inset: 0; display: grid; place-items: center; }
+.ring-g span .ic { width: 24px; height: 24px; }
+.ring b { font-size: 1.05rem; }
+.ring small { color: var(--muted); font-size: .8rem; }
+[data-style="neu"] .ring-g { border-radius: 50%; box-shadow: var(--neu-out-sm); }
+
+/* Buscador */
+.search-btn { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 0 16px; margin-bottom: 16px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); font: inherit; cursor: pointer; }
+[data-style="neu"] .search-btn { border: 0; background: var(--bg); box-shadow: var(--neu-in-sm); }
+.found { min-height: 40vh; }
+
+/* Medición guiada */
+.guide { min-height: 300px; display: flex; flex-direction: column; gap: 12px; }
+.guide p, .guide h3 { margin: 0; }
+.guide-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.guide-list li { display: flex; gap: 10px; }
+.guide-list .ic { color: var(--ok); flex: none; }
+.guide-clock { position: relative; width: 190px; height: 190px; margin: 8px auto; }
+.guide-clock svg { width: 100%; height: 100%; }
+.guide-clock b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 2.6rem; }
+
+/* PIN */
+.lock-dlg { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; padding: 0; background: var(--bg); color: var(--text); }
+.lock-dlg::backdrop { background: var(--bg); }
+.lock { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom)); text-align: center; }
+.lock .brand-logo { width: 56px; height: 56px; border-radius: 18px; }
+.lock p { margin: 0; }
+.pin-dots { display: flex; gap: 16px; margin: 14px 0 20px; }
+.pin-dots i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--primary); }
+.pin-dots i.on { background: var(--primary); }
+.pin-pad { display: grid; grid-template-columns: repeat(3, 72px); gap: 14px; margin-bottom: 12px; }
+.pin-pad button { width: 72px; height: 72px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-size: 1.5rem; font-weight: 600; cursor: pointer; display: grid; place-items: center; }
+.pin-pad button:active { background: var(--primary-soft); }
+[data-style="neu"] .pin-pad button { border: 0; background: var(--bg); box-shadow: var(--neu-out-sm); }
+[data-style="neu"] .pin-pad button:active { box-shadow: var(--neu-in-sm); }
+@keyframes shake { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+.lock.shake { animation: shake .2s 2; }
+@media (prefers-reduced-motion: reduce) { .lock.shake { animation: none; } }
+
+/* Ajustes finos */
+.stock-link { display: flex; align-items: center; gap: 4px; text-align: left; padding: 6px 0; }
+.stock-link .ic { width: 16px; height: 16px; }
+.tagpick input:focus-visible + span, .btn:focus-visible, .icon-btn:focus-visible, .accent:focus-visible, .lib-item:focus-visible, .quick-item:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.topbar h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar-title { min-width: 0; }
+.topbar-actions { flex: none; }
+.card-head .btn .ic { color: inherit; }
+/* Indicadores dentro de una tarjeta: compactos, dos por renglón en el celular */
+.card .grid.stats { grid-template-columns: repeat(auto-fit, minmax(min(130px, 45%), 1fr)); gap: 10px; }
+.card .grid.stats > .card { box-shadow: none; border: 0; background: var(--surface-2); padding: 12px; border-radius: 14px; }
+[data-style="neu"] .card .grid.stats > .card { box-shadow: var(--neu-in-sm); background: var(--bg); }
+@media (max-width: 600px) {
+  .card .grid.stats > .stat { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .card .grid.stats .stat-ic { width: 32px; height: 32px; border-radius: 10px; }
+  .card .grid.stats .stat-ic .ic { width: 18px; height: 18px; }
+}
+/* Ventanas: un solo desplazamiento (los controles ocultos ya no ensanchan ni alargan la ventana) */
+.modal[open] { overflow: hidden; }
+.modal-body { overflow-x: hidden; overscroll-behavior: contain; }
+.tagpick label, .shape-pick label, .swatches label { position: relative; }

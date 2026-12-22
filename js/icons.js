@@ -53,6 +53,7 @@
     bottle: '<path d="M9 2h6M10 2v3.5L7.5 8A3 3 0 0 0 7 9.7V20a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V9.7a3 3 0 0 0-.5-1.7L14 5.5V2"/><path d="M7 13h10"/>',
     syringe: '<path d="m18 2 4 4M17 7l3-3M19 9 8.7 19.3a1 1 0 0 1-1.4 0l-2.6-2.6a1 1 0 0 1 0-1.4L15 5M9 11l4 4M5 19l-3 3M14 4l6 6"/>',
     inhaler: '<path d="M8 3h5l1 6H7Z"/><path d="M6 9h10a2 2 0 0 1 2 2v7a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3Z"/><path d="M14 21v-4h4"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/>',
     up: '<path d="m18 15-6-6-6 6"/>',
     down: '<path d="m6 9 6 6 6-6"/>',
     list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>'

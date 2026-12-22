@@ -4,6 +4,8 @@ App web progresiva (PWA) para registrar **presión arterial, pulso y otros signo
 
 HTML + CSS + JavaScript puro, alojada en GitHub Pages, con **inicio de sesión y sincronización en la nube con Firebase** (tus datos en todos tus dispositivos).
 
+> **¿Vas a cambiar o publicar algo?** Lee [MANTENIMIENTO.md](MANTENIMIENTO.md).
+
 ## Funciones
 
 | Sección | Qué hace |
@@ -15,7 +17,14 @@ HTML + CSS + JavaScript puro, alojada en GitHub Pages, con **inicio de sesión y
 | **Agenda** | Calendario mensual de consultas, exámenes y otros eventos, con recordatorio configurable y aviso un día antes |
 | **Agua** | Registro rápido (+250 ml, +500 ml, +1 L u otra cantidad) con meta diaria de 2.5 a 3 L (editable), barra de progreso y últimos 7 días en Inicio. Recordatorios cada 1–3 h dentro de un horario (se saltan si registraste agua hace poco y se detienen al cumplir la meta), con botón «💧 +250 ml» en la notificación. Es solo para seguimiento personal: no aparece en los reportes |
 | **Inicio personalizable** | Elige qué secciones ver en Inicio y en qué orden (Personalizar inicio) |
-| **Estilos** | Clásico o neumórfico (relieve suave), en claro y oscuro; se elige en Ajustes → Apariencia y también cambia el reporte PDF |
+| **Tu día** | Tres anillos en Inicio: dosis, presión y agua |
+| **Medición guiada** | Postura, 5 minutos de descanso y dos lecturas con 1 minuto entre ellas |
+| **Cuando lo necesite** | Medicamentos sin horario: registra cada toma y avisa si es muy pronto o se llegó al máximo de 24 h |
+| **Síntomas** | Registro con intensidad y nota; se incluyen en el resumen de la consulta |
+| **Lo que dicen tus datos** | Tendencia de presión, dosis que más se olvida, fin de semana y cumplimiento de la meta |
+| **Buscador** | Medicamentos, citas, análisis, notas y acciones (en Más, o Ctrl+K) |
+| **Privacidad y copias** | PIN por dispositivo y copia automática diaria (últimas 7) para recuperar datos |
+| **Estilos** | Seis colores y estilo clásico o neumórfico (relieve suave), en claro y oscuro; se elige en Ajustes → Apariencia y también cambia el reporte PDF |
 | **Experiencia** | Botón + de registro rápido en todas las pantallas, tarjeta «Ahora» en Inicio, «Tomar todas», deslizar dosis (derecha tomada, izquierda omitir), secciones plegables, texto grande opcional, ventanas que se cierran deslizando, meta personal de presión, calendario de presión, detalle al tocar la gráfica y guía de bienvenida |
 | **Biblioteca de medicamentos** | ~140 medicamentos comunes en México con sus presentaciones (tableta, cápsula, suspensión, inyección, inhalador…) y concentraciones; se sugieren al escribir el nombre. Para tabletas y cápsulas se registra la forma, el color (dos colores en cápsulas), ranura, grabado y marca; cremas, jarabes, gotas, inyecciones, inhaladores, parches, sobres, supositorios y óvulos tienen su propio dibujo con el color que elijas |
 | **Varias lecturas y contexto** | Registra 2–3 lecturas por toma (se guarda el promedio y avisa si difieren mucho) y marca qué pasó antes (café, estrés, sal…). Signos muestra mañana/tarde/noche y qué factores coinciden con presión más alta |
@@ -81,7 +90,7 @@ python -m http.server 5173
 ```
 Abre `http://localhost:5173`. (El service worker y las notificaciones requieren `localhost` o HTTPS.)
 
-Al publicar cambios, sube el número de `CACHE` en `sw.js` (`medicsoft-v2`, `v3`…) para que los dispositivos instalados descarguen la versión nueva.
+Para publicar usa `publicar.ps1`: revisa el código y cambia el número de `CACHE` en `sw.js`, que es lo que hace que los dispositivos descarguen la versión nueva.
 
 ---
 *Latidia es una herramienta de registro personal, no un dispositivo médico. Ante valores alarmantes o síntomas, consulta a tu médico.*

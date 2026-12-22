@@ -20,6 +20,9 @@
   g.Cloud = Cloud;
 
   let fb = null, fs = null, auth = null, unsubs = [];
+  // Los ajustes son un solo documento: hasta conocer los de la nube no se suben los locales,
+  // para que un dispositivo nuevo (con valores de fábrica) no borre nombre, metas ni preguntas.
+  let settingsReady = false;
   const isSynced = (store, obj) => STORES.includes(store) || (store === 'kv' && obj && obj.key === 'settings');
   const emit = (type, detail) => g.dispatchEvent(new CustomEvent(type, { detail }));
 
@@ -62,7 +65,7 @@
   function patchDB() {
     DB.put = async (store, obj) => {
       const r = await local.put(store, obj);
-      if (Cloud.user && isSynced(store, obj)) fb.setDoc(ref(store, store === 'kv' ? obj.key : obj.id), obj).catch(warn);
+      if (Cloud.user && isSynced(store, obj) && (store !== 'kv' || settingsReady)) fb.setDoc(ref(store, store === 'kv' ? obj.key : obj.id), obj).catch(warn);
       return r;
     };
     DB.del = async (store, id) => {
@@ -131,8 +134,13 @@
       }));
     }
     firsts.push(new Promise(resolve => {
-      unsubs.push(fb.onSnapshot(ref('kv', 'settings'), async snap => {
-        if (snap.exists()) await local.put('kv', snap.data());
+      unsubs.push(fb.onSnapshot(ref('kv', 'settings'), { includeMetadataChanges: true }, async snap => {
+        if (snap.exists()) { settingsReady = true; await local.put('kv', snap.data()); }
+        else if (!snap.metadata.fromCache && !settingsReady) {
+          settingsReady = true; // cuenta nueva: se suben los ajustes de este dispositivo
+          const mine = await DB.get('kv', 'settings');
+          if (mine) fb.setDoc(ref('kv', 'settings'), mine).catch(warn);
+        }
         resolve(); notify();
       }, e => { warn(e); resolve(); }));
     }));
@@ -140,18 +148,17 @@
     await Promise.race([Promise.all(firsts), new Promise(r => setTimeout(r, 5000))]);
   }
 
-  function stopSync() { unsubs.forEach(u => u()); unsubs = []; }
+  function stopSync() { unsubs.forEach(u => u()); unsubs = []; settingsReady = false; }
 
   async function uploadLegacy() {
     const ops = [];
     for (const store of STORES) for (const it of await DB.all(store)) ops.push(b => b.set(ref(store, it.id), it));
-    const settings = await DB.get('kv', 'settings');
-    if (settings) ops.push(b => b.set(ref('kv', 'settings'), settings, { merge: true }));
     if (ops.length) { batchWrite(ops); emit('legacy-uploaded', ops.length); }
   }
 
   async function wipeLocal() {
     for (const s of STORES) await local.clear(s);
+    await local.clear('copias');
     for (const k of ['settings', 'owner', 'sent', 'snoozed', 'outbox', 'pushActive', 'pushCfg', 'pushDevice', 'pushHash', 'notiflog']) await local.del('kv', k);
   }
 

@@ -33,6 +33,7 @@
   const L = s => String(s ?? '').replace(/[–—]/g, '-').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/₂/g, '2').replace(/[^\x00-\xFF]/g, '').trim();
 
   function build(R) {
+    C.primary = R.accent || [29, 78, 216];
     const { jsPDF } = g.jspdf;
     const doc = new jsPDF({ unit: 'mm', format: 'letter', compress: true });
     const autoTable = (opts) => {
@@ -120,6 +121,7 @@
       const cx = M + 5 + (i % 2) * (CW / 2), cy = y + 7 + Math.floor(i / 2) * 9;
       font(7, 'normal', C.muted); doc.text(L(k.toUpperCase()), cx, cy);
       font(10, 'bold', k === 'Alergias' ? [185, 28, 28] : C.text);
+      for (let fs = 10; fs > 7.5 && doc.getTextWidth(L(v)) > CW / 2 - 8; fs -= 0.5) doc.setFontSize(fs);
       const lines = doc.splitTextToSize(L(v), CW / 2 - 8);
       doc.text(lines.length > 1 ? lines[0].replace(/\s*\S*$/, '') + '...' : lines[0], cx, cy + 4.3);
     });
@@ -151,10 +153,33 @@
     });
     y += 2 * ch + gap + 8;
 
+    // ---------- Para la consulta ----------
+    if (R.consult) {
+      const K = R.consult;
+      const block = (title, items, numbered) => {
+        if (!items.length) return;
+        section(title);
+        items.forEach((t, i) => {
+          font(9.5);
+          const lines = doc.splitTextToSize(L(t), CW - 7);
+          ensure(lines.length * 4.4 + 1);
+          font(9.5); // un salto de página puede cambiar la fuente
+          if (numbered) doc.text(`${i + 1}.`, M, y); else { color('setFillColor', C.primary); doc.circle(M + 1.2, y - 1.1, 0.7, 'F'); }
+          doc.text(lines, M + 6, y);
+          y += lines.length * 4.4 + 1;
+        });
+        y += 5;
+      };
+      block('Preguntas para el médico', K.questions, true);
+      block('Síntomas reportados', K.symptoms);
+      block('Cambios en medicamentos', K.changes);
+      block('Indicaciones de la última consulta', K.last ? [K.last] : []);
+    }
+
     // ---------- Gráfica ----------
     if (R.list.length) {
+      ensure(86); // título y gráfica siempre juntos
       section('Evolución de la presión arterial y el pulso');
-      ensure(78);
       if (NEU) neuBox(M - 2, y - 3, CW + 4, 70, 4);
       drawChart(doc, M, y, CW, 64, R.list, font, color);
       y += 72;
@@ -205,6 +230,7 @@
 
     // ---------- Medicamentos ----------
     if (R.meds && R.meds.length) {
+      ensure(26);
       section('Medicamentos en el periodo');
       y = autoTable({
         startY: y, margin: { left: M, right: M, bottom: 22 },
@@ -216,10 +242,24 @@
       }) + 8;
     }
 
+    if (R.prn && R.prn.length) {
+      ensure(26);
+      section('Medicamentos tomados solo cuando los necesitó');
+      y = autoTable({
+        startY: y, margin: { left: M, right: M, bottom: 22 },
+        head: [['Medicamento', 'Presentación / dosis', 'Tomas', 'Días', 'Última']],
+        body: R.prn.map(m => [L(m.name), L(m.dose), m.n, m.days, L(m.last)]),
+        theme: 'striped', styles: Object.assign({ font: 'helvetica', fontSize: 8.5, cellPadding: 2, textColor: C.text }, T.body),
+        headStyles: T.head, alternateRowStyles: T.zebra,
+        columnStyles: { 2: { halign: 'center', cellWidth: 18 }, 3: { halign: 'center', cellWidth: 16 } }
+      }) + 8;
+    }
+
     // ---------- Análisis de laboratorio ----------
     const LAB_RGB = { high: [220, 38, 38], low: [2, 132, 199], ok: [22, 163, 74] };
     const LAB_TXT = { high: 'Alto', low: 'Bajo', ok: 'Normal' };
     (R.labs || []).forEach((lab, i) => {
+      ensure(30);
       section(i === 0 ? 'Análisis de laboratorio' : 'Análisis de laboratorio (cont.)');
       font(9, 'bold', C.muted); doc.text(L(lab.title), M, y); y += 2.5;
       y = autoTable({
@@ -239,8 +279,8 @@
     });
 
     // ---------- Detalle ----------
-    section('Detalle de tomas');
-    autoTable({
+    if (!R.consult) { ensure(26); section('Detalle de tomas'); }
+    if (!R.consult) autoTable({
       startY: y, margin: { left: M, right: M, top: M + 4, bottom: 22 },
       head: [['Fecha', 'Hora', 'Presión (mmHg)', 'Pulso', 'Clasificación', 'Otros', 'Notas']],
       body: R.list.map(v => [L(v.dateLabel), v.time, v.sys && v.dia ? `${v.sys}/${v.dia}` : '-', v.pulse ?? '-', L(v.cat ? v.cat.label : '-'), L(v.other), L(v.notes)]),

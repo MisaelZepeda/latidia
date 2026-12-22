@@ -1,7 +1,7 @@
 /* Latidia — service worker: caché offline + notificaciones */
 importScripts('js/core.js');
 
-const CACHE = 'latidia-v25';
+const CACHE = 'latidia-v26';
 // Librerías externas versionadas (no cambian): caché primero
 const CDN = ['https://www.gstatic.com/firebasejs/', 'https://cdn.jsdelivr.net/npm/'];
 const ASSETS = [
@@ -10,6 +10,7 @@ const ASSETS = [
   'manifest.webmanifest',
   'css/styles.css',
   'css/neu.css',
+  'css/plus.css',
   'js/core.js',
   'js/firebase-config.js',
   'js/push-config.js',
@@ -19,6 +20,7 @@ const ASSETS = [
   'js/report-pdf.js',
   'js/labs.js',
   'js/medlib.js',
+  'js/plus.js',
   'js/app.js',
   'icons/icon-192.png',
   'icons/icon-512.png',
@@ -27,14 +29,29 @@ const ASSETS = [
   'icons/maskable-512.png'
 ];
 
+// Librerías que conviene tener listas para usar la app sin conexión (si fallan no detienen la instalación)
+const CDN_CACHE = 'latidia-cdn';
+const CDN_ASSETS = [
+  ...['app', 'auth', 'firestore'].map(m => `https://www.gstatic.com/firebasejs/12.19.0/firebase-${m}.js`),
+  'https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js',
+  'https://cdn.jsdelivr.net/npm/jspdf-autotable@5.0.8/dist/jspdf.plugin.autotable.min.js'
+];
+const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname); // en desarrollo siempre se lee del disco
+
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  e.waitUntil((async () => {
+    // cache:'reload' evita mezclar archivos viejos (caché HTTP de GitHub Pages, 10 min) con nuevos
+    await (await caches.open(CACHE)).addAll(ASSETS.map(u => new Request(u, { cache: 'reload' })));
+    const cdn = await caches.open(CDN_CACHE);
+    await Promise.all(CDN_ASSETS.map(async u => { try { if (!(await cdn.match(u, { ignoreVary: true }))) await cdn.add(u); } catch (_) {} }));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== CDN_CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -43,21 +60,25 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   if (CDN.some(c => req.url.startsWith(c))) {
-    e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => {
-      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
+    e.respondWith((async () => {
+      const cdn = await caches.open(CDN_CACHE);
+      const hit = await cdn.match(req, { ignoreVary: true });
+      if (hit) return hit;
+      const res = await fetch(req);
+      if (res.ok) cdn.put(req, res.clone()).catch(() => {});
       return res;
-    })));
+    })());
     return;
   }
-  if (new URL(req.url).origin !== location.origin) return;
-  // Archivos propios: red primero (para recibir cambios al publicar), caché si no hay conexión
-  const key = req.mode === 'navigate' ? 'index.html' : req;
-  e.respondWith(
-    fetch(req).then(res => {
-      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(key, copy)); }
-      return res;
-    }).catch(() => caches.match(key, { ignoreSearch: true }))
-  );
+  const url = new URL(req.url);
+  if (url.origin !== location.origin || LOCAL) return;
+  // Archivos propios: siempre los de esta versión (abre al instante, con mala señal o sin internet).
+  // Las versiones nuevas llegan al cambiar CACHE: el navegador detecta el sw.js nuevo y la app se recarga sola.
+  e.respondWith((async () => {
+    const own = await caches.open(CACHE);
+    const hit = await own.match(req.mode === 'navigate' ? 'index.html' : req, { ignoreSearch: true });
+    return hit || fetch(req);
+  })());
 });
 
 // Revisión periódica en segundo plano (Chrome/Edge con la app instalada)
@@ -85,6 +106,7 @@ self.addEventListener('push', e => {
     try {
       if (d.tag) await MS.markSent([d.tag]);   // evita que el aviso local lo repita
       await MS.logNotifications([{ title: d.title || 'Latidia', body: d.body || '', data: d.data }]);
+      await MS.updateBadge();
     } catch (_) {}
   })());
 });
@@ -114,6 +136,7 @@ self.addEventListener('notificationclick', e => {
       box.push({ store: 'intakes', id: data.key });
       await MS.DB.setKV('outbox', box);
       await deviceAction({ action: 'done', id: 'med:' + data.key }); // cancela el recordatorio repetido
+      await MS.updateBadge();
       await broadcast({ type: 'data-changed' });
       return;
     }
